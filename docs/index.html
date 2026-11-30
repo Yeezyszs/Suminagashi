@@ -33,6 +33,9 @@
   <!-- Convite/dica efêmera: some após a primeira interação. -->
   <p id="convite"></p>
 
+  <!-- Só na demo com contagem ligada (ver js/metricas.js): o aviso honesto. -->
+  <p id="aviso-metricas" hidden>esta demo conta, sem identificar ninguém, quantas obras são guardadas.</p>
+
   <!-- Aba da estante: a "lombada" de um pergaminho espiando na margem
        direita. Puxá-la abre o tokonoma. -->
   <button id="aba-estante" aria-label="abrir a estante">
@@ -112,6 +115,10 @@
            é permanente e não mostra "apagar"). -->
       <div id="foco-acoes">
         <button id="foco-baixar">baixar</button>
+        <!-- A obra sai do jogo: a imagem do pergaminho (para postar) e a
+             semente (um link que faz a obra se pintar de novo). -->
+        <button id="foco-pergaminho">pergaminho</button>
+        <button id="foco-semente">semente</button>
         <button id="foco-apagar">apagar</button>
       </div>
       <p id="foco-poema-ja" lang="ja"></p>

@@ -937,3 +937,32 @@ body.pintando #ferramentas {
 body.modo-ukiyoe {
   background: #e7ddc4;
 }
+
+/* ----------------------------------------------------- v1: demo e congelador */
+
+/* Botões que o congelador/modo escondem não podem reaparecer por estilo. */
+#alternar-modo[hidden],
+#desfazer[hidden] {
+  display: none;
+}
+
+/* Aviso honesto da contagem anônima (só na demo com métricas ligadas). */
+#aviso-metricas {
+  position: fixed;
+  left: 50%;
+  bottom: 1.2rem;
+  transform: translateX(-50%);
+  max-width: 86vw;
+  text-align: center;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--sumi-suave);
+  opacity: 0.7;
+  pointer-events: none;
+  z-index: 20;
+}
+
+#aviso-metricas[hidden] {
+  display: none;
+}

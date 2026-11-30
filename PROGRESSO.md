@@ -63,6 +63,7 @@ tom educacional. UI mínima e em português.
 | 18 | (perf) | **Movimentação + FPS** | Sombra sob demanda (não a 60fps), mapa menor/justo, qualidade adaptativa por FPS real; amortecimento de câmera independente de FPS. |
 | 19 | `4acfe78`+ | **Haiku que lê a obra** | Coleção curada de haikus clássicos (verificada) + seleção que cruza o retrato da obra com as etiquetas; o haiku é revelado ao aproximar da obra no templo (japonês em 3 colunas + tradução + autor). _O traçado manual chegou a existir e foi removido (`f4ec254`) — não ficou funcional._ |
 | 20 | (ukiyo-e) | **Modo ukiyo-e** | Novo motor de pintura de LINHA (Canvas 2D), o oposto do fluido: contorno sumi modulado, preenchimento chapado, padrões (espuma/chuva), papel washi, camadas + desfazer. Integrado como modo irmão da água (alternador água ↔ ukiyo-e; cosmos arquivado). |
+| 21 | (v1 demo) | **A v1 enxuta (IDEIA v2)** | Congelador (`MODOS_ATIVOS = ['agua']`: ukiyo-e e cosmos no código, fora do alternador); dica única "toque a água."; **pergaminho** exportável (PNG para postar); **semente de replay** (gestos gravados → link que repinta a obra, com remix); contagem anônima da demo, desligada por padrão. |
 
 ---
 
@@ -266,6 +267,37 @@ em 3 colunas (5-7-5) + a tradução PT + o autor.
 > fantasma + pincel sumi, dentro do ritual de guardar) chegou a existir
 > (`caligrafia.js`), mas não ficou funcional e foi removido — ficou só a
 > seleção + a exibição do haiku.
+
+---
+
+## A v1 da demo (IDEIA v2) — enxuta, compartilhável, medível
+
+A v2 da ideia reposiciona o projeto como **ateliê contemplativo** e define uma
+**v1 enxuta** para provar demanda (demo grátis no itch.io antes de Steam/Epic).
+No código:
+
+- [x] **Congelador**: `MODOS_ATIVOS` (em `modos.js`) = só a água. Ukiyo-e e
+      cosmos seguem inteiros, fora do alternador (que some com um modo só).
+- [x] **Dica única** da primeira visita: *"toque a água."*, some no 1º toque.
+- [x] **Pergaminho** (`pergaminho.js`): PNG alto para postar — kakemono,
+      nome, data, haiku em colunas + tradução + autor, hanko, marca
+      "pintado no Suminagashi". Folha de compartilhar no celular.
+- [x] **Semente de replay** (`semente.js`): grava os gestos da água (toques +
+      arrastes amostrados a ~16px/80ms), quantiza (12 bits/eixo, varint,
+      deltas), comprime (`CompressionStream` deflate) e leva no `#s=` da URL.
+      Quem abre vê a obra se repintar na proporção original (pausas longas
+      encolhidas; relógio em tempo real). Ao fim, a obra vira base de um
+      remix. Testado: ~600 caracteres para uma pintura curta; ~5,6 KB para
+      ~1.500 eventos.
+- [x] **Métricas da demo** (`metricas.js`): primeira visita, voltou, 1ª e 2ª
+      obra, compartilhou — sem identificadores, **desligadas** por padrão
+      (`ENDPOINT = null`), com aviso ao jogador quando ligadas.
+- [ ] Ligar o `ENDPOINT` na demo pública (escolher o contador).
+- [ ] (§8, só depois da Etapa C) qualidade adaptativa do fluido por FPS e
+      empacotamento desktop (Electron/NW.js/Tauri).
+
+> Limite honesto da semente: não é pixel-idêntica — o fluido roda na GPU (não
+> é bit-a-bit igual entre placas) e a água respira. Refaz a obra *em espírito*.
 
 ---
 

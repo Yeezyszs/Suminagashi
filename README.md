@@ -93,7 +93,9 @@ para personalizá-lo (persiste no navegador).
 
 Modos sob a mesma casca (mesma estante, mesmo guardar, mesmo tokonoma, mesmo
 batismo). **A alma é a mesma — criar com o gesto —, os materiais são
-opostos.** O alternador do ateliê hoje é **água ↔ ukiyo-e**.
+opostos.** Na **v1** só a água está ativa: ukiyo-e e cosmos estão inteiros no
+código, mas no "congelador" (`MODOS_ATIVOS` em `modos.js`) até a v1 provar
+demanda — com um modo só, o alternador some da barra.
 
 - **água** — tinta escura que se ESPALHA sobre o claro (subtrativo). É a
   simulação de fluido (Navier-Stokes) descrita acima — soltar o controle.
@@ -165,6 +167,26 @@ templo). Cada obra ganha um nome em PT-BR gerado da hora + temperatura (ex.:
 "Maré da Noite", "Âmbar das Três"), renomeável depois. Na estante, **exportar**
 baixa a obra em PNG **4K**, pronta para wallpaper.
 
+**A obra sai do jogo.** No foco de uma obra no templo:
+- **pergaminho** — um PNG alto pronto para postar: a pintura como kakemono,
+  nome, data, o haiku em colunas + tradução + autor, o hanko e a marca
+  discreta *"pintado no Suminagashi"* (`pergaminho.js`). No celular, abre a
+  folha de compartilhar.
+- **semente** — um link que faz a obra **se pintar de novo** em qualquer
+  navegador (`semente.js`). Não é um número de PRNG: a obra vem dos gestos,
+  então o ateliê grava os gestos (enxutos, quantizados e comprimidos com o
+  `deflate` nativo do navegador) e os leva no `#fragmento` da URL — que nem
+  chega ao servidor. Uma pintura típica vira poucos centenas de caracteres a
+  alguns KB. O fluido refaz o resto: a mesma obra *em espírito*, não pixel a
+  pixel. Quem recebe pode pintar por cima — a nova semente carrega as duas mãos.
+
+**Primeira visita:** uma única dica — *"toque a água."* — que some no primeiro
+toque. O resto se descobre pintando.
+
+**Demo e métricas:** `metricas.js` conta, sem identificar ninguém, quem guarda
+a 1ª e a 2ª obra, quem volta outro dia e quem compartilha. Vem **desligada**
+(`ENDPOINT = null` → nada sai do navegador); ligada, o jogador é avisado.
+
 A **resolução é adaptativa**: o detalhe de uma exportação é o detalhe com
 que a simulação rodou (ampliar não cria nitidez), então desktops potentes
 rodam a grade de tinta bem mais fina (até ~3640px nativos) e celulares
@@ -209,6 +231,9 @@ js/
   luz.js       # atmosfera 2D: ciclo do relógio + tom da fundação (puro)
   estante.js   # batismo: nome, haiku e poema locais, determinísticos
   haiku.js     # coleção de haikus clássicos (verificada) + seleção da obra
+  semente.js   # semente de replay: grava gestos → link que repinta a obra
+  pergaminho.js# a imagem do pergaminho para postar (obra + haiku + hanko)
+  metricas.js  # contagem anônima da demo (desligada por padrão)
   galeria.js   # O TEMPLO: cena 3D (Three.js vendorado) — luz por hora, foco
   main.js      # orquestração, estados, guardar, estante, templo, loop
   vendor/three.module.js  # Three.js r160 vendorado (única dep; offline)

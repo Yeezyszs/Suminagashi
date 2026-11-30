@@ -19,8 +19,11 @@ import {
   corDaAtmosfera,
 } from './luz.js';
 import { gerarNome, gerarHaiku, gerarPoema, sementeDaObra, horaFormatada, hash } from './estante.js';
-import { MODOS, hexParaRgb } from './modos.js';
+import { MODOS, MODOS_ATIVOS, hexParaRgb } from './modos.js';
 import { HAIKUS, selecionarHaiku, temperaturaDaCalidez } from './haiku.js';
+import { criarGravador, codificarSemente, decodificarSemente, linhaDoTempo } from './semente.js';
+import { comporPergaminho } from './pergaminho.js';
+import { registrar as registrarMetrica, metricasAtivas } from './metricas.js';
 
 // ---------------------------------------------------------------------------
 // Constantes (chutes iniciais agrupados; calibrar no tato)
@@ -81,7 +84,9 @@ const RECUO_MS = 4000; // inatividade que faz as ferramentas recuarem
 const GESTOS_MINIMOS = 3;
 const INATIVIDADE_ASSENTAR = 10000; // 10s parado → a obra assenta
 const DURACAO_ASSENTAMENTO = 3000; // a água se aquieta ao longo de 3s
-const TEXTO_CONVITE = 'pinte. esta sala vai nascer das suas cores.';
+// A ÚNICA dica da primeira visita (IDEIA v2, §3): um gesto, nada mais. Some
+// no primeiro toque; o resto se descobre pintando.
+const TEXTO_CONVITE = 'toque a água.';
 
 // Sequência de guardar (durações de cada etapa, ms)
 const GUARDAR_ASSENTAR = 1000;
@@ -191,7 +196,9 @@ const rng = mulberry32(Date.now());
 // Modo atual (água | cosmos). O objeto de configuração concentra TUDO que
 // difere entre os modos (ver modos.js); o resto do código fala com `modo`.
 let idModo = lerArmazenado(CHAVE_MODO) || 'agua';
-if (!MODOS[idModo]) idModo = 'agua';
+// Só modos ATIVOS (fora do congelador) podem abrir — quem tinha o ukiyo-e
+// salvo volta para a água na v1.
+if (!MODOS[idModo] || !MODOS_ATIVOS.includes(idModo)) idModo = MODOS_ATIVOS[0];
 let modo = MODOS[idModo];
 
 /**
@@ -366,26 +373,133 @@ canvas.addEventListener('pointerdown', () => {
 // Gestos → fluido
 // ---------------------------------------------------------------------------
 
+// Gravador da SEMENTE DE REPLAY (ver semente.js): cada gesto da água é
+// anotado de forma enxuta; ao guardar, vira um link que refaz a obra.
+const gravador = criarGravador();
+let replay = null; // replay em andamento (bloqueia os gestos do usuário)
+
 const input = instalarInput(canvas, {
   aoPingar(x, y) {
-    if (estanteAberta || guardando) return;
+    if (estanteAberta || guardando || replay) return;
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
     if (idModo === 'cosmos') pintarLuz(x, y, 0, 0, 0); // tap = pousar luz parada
-    else if (selecao === 'agua') fluido.pingarAgua(x, y, entre(rng, RAIO_MINIMO, RAIO_MAXIMO));
-    else fluido.pingar(x, y, entre(rng, RAIO_MINIMO, RAIO_MAXIMO), modo.densidade(hexParaRgb(corDoSwatch(selecao))));
+    else if (selecao === 'agua') {
+      const raio = entre(rng, RAIO_MINIMO, RAIO_MAXIMO);
+      fluido.pingarAgua(x, y, raio);
+      gravador.toque(x, y, raio, null, W, H);
+    } else {
+      const raio = entre(rng, RAIO_MINIMO, RAIO_MAXIMO);
+      const rgb = hexParaRgb(corDoSwatch(selecao));
+      fluido.pingar(x, y, raio, modo.densidade(rgb));
+      gravador.toque(x, y, raio, rgb, W, H);
+    }
     gestosNoRitual++;
     marcarInteracao();
   },
   aoArrastar(x, y, mx, my, velPx) {
-    if (estanteAberta || guardando) return;
+    if (estanteAberta || guardando || replay) return;
     if (idModo === 'cosmos') pintarLuz(x, y, mx, my, velPx);
-    else fluido.mexer(x, y, mx, my, velPx, RAIO_ESTILETE); // estilete da água
+    else {
+      fluido.mexer(x, y, mx, my, velPx, RAIO_ESTILETE); // estilete da água
+      gravador.arraste(x, y, velPx, RAIO_ESTILETE, canvas.clientWidth, canvas.clientHeight);
+    }
     registrarEnergia(velPx); // alimenta a "energia do gesto" (p/ o haiku)
     marcarInteracao();
   },
   aoSoltar() {
+    if (replay) return;
+    gravador.fimArraste();
     gestosNoRitual++;
   },
 });
+
+// ---------------------------------------------------------------------------
+// Replay de uma semente (quem recebe o link vê a obra se pintar de novo)
+// ---------------------------------------------------------------------------
+
+/** Caixa da tela onde a obra original cabe na SUA proporção (centrada): a
+ *  composição não se deforma de um celular para um desktop. */
+function caixaDoReplay(aspecto) {
+  const W = canvas.clientWidth;
+  const H = canvas.clientHeight;
+  let w = W;
+  let h = W / aspecto;
+  if (h > H) {
+    h = H;
+    w = H * aspecto;
+  }
+  return { x: (W - w) / 2, y: (H - h) / 2, w, h, n: Math.min(w, h), W, H };
+}
+
+async function iniciarReplay(codigo) {
+  let dados;
+  try {
+    dados = await decodificarSemente(codigo);
+  } catch {
+    return; // link quebrado: abre o ateliê normalmente
+  }
+  if (!dados.eventos.length || !MODOS_ATIVOS.includes(dados.modo)) return;
+  // tira o #s= da barra: recarregar não repinta por cima do que a pessoa fizer
+  history.replaceState(null, '', location.pathname + location.search);
+  replay = { ...dados, eventos: linhaDoTempo(dados.eventos), i: 0, relogio: -600, ultimo: null };
+  esconderConvite();
+  mostrarRecado(dados.nome ? `«${dados.nome}» se pinta de novo.` : 'uma obra se pinta de novo.');
+}
+
+/** Aplica um evento da semente ao fluido, mapeado para a caixa atual. */
+function aplicarEventoReplay(ev, cx) {
+  const x = cx.x + ev.x * cx.w;
+  const y = cx.y + ev.y * cx.h;
+  if (ev.k === 'g') fluido.pingar(x, y, ev.r * cx.n, modo.densidade(ev.c));
+  else if (ev.k === 'a') fluido.pingarAgua(x, y, ev.r * cx.n);
+  else if (ev.k === 'i') replay.ultimo = { x, y, e: ev.e * cx.n };
+  else if (ev.k === 'p' && replay.ultimo) {
+    // refaz o traço entre os pontos gravados em sub-passos curtos (como o
+    // input faz ao vivo), na direção do segmento
+    const u = replay.ultimo;
+    const dx = x - u.x;
+    const dy = y - u.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 0) {
+      const passos = Math.max(1, Math.ceil(d / 8));
+      for (let s = 1; s <= passos; s++) {
+        fluido.mexer(u.x + (dx * s) / passos, u.y + (dy * s) / passos, dx / d, dy / d, ev.v * cx.n, u.e);
+      }
+    }
+    replay.ultimo = { x, y, e: u.e };
+  }
+}
+
+function avancarReplay(dt) {
+  replay.relogio += dt * 1000;
+  const cx = caixaDoReplay(replay.aspecto);
+  const evs = replay.eventos;
+  while (replay.i < evs.length && evs[replay.i].t <= replay.relogio) {
+    aplicarEventoReplay(evs[replay.i++], cx);
+  }
+  if (replay.i >= evs.length) {
+    // fim: a obra recebida vira a BASE da sua (remix) — se você pintar por
+    // cima e guardar, a nova semente carrega as duas mãos.
+    gravador.continuarDe(converterParaTela(replay.eventos, cx));
+    const nome = replay.nome;
+    replay = null;
+    mostrarRecado(nome ? `«${nome}» — pintada no Suminagashi. agora, a sua.` : 'agora, a sua.');
+  }
+}
+
+/** Converte eventos normalizados pela caixa do replay para a tela atual. */
+function converterParaTela(eventos, cx) {
+  const nTela = Math.min(cx.W, cx.H);
+  const k = cx.n / nTela;
+  return eventos.map((ev) => {
+    const out = { ...ev, x: (cx.x + ev.x * cx.w) / cx.W, y: (cx.y + ev.y * cx.h) / cx.H };
+    if (ev.r !== undefined) out.r = ev.r * k;
+    if (ev.v !== undefined) out.v = ev.v * k;
+    if (ev.e !== undefined) out.e = ev.e * k;
+    return out;
+  });
+}
 
 // Energia do gesto: telemetria leve da cadência da pintura, usada para o
 // "retrato" que escolhe o haiku. Acumula a velocidade dos arrastos (px/s); ao
@@ -457,6 +571,11 @@ function quadro(agora) {
 
   if (quadroAnterior !== null) {
     const dt = Math.min((agora - quadroAnterior) / 1000, DT_MAXIMO);
+
+    // Uma semente se pintando: aplica os gestos cujo tempo já chegou. Usa o
+    // tempo REAL (não o dt limitado da física): numa máquina lenta o replay
+    // não vira câmera lenta. O teto evita um salto enorme após a aba dormir.
+    if (replay) avancarReplay(Math.min((agora - quadroAnterior) / 1000, 0.25));
 
     // Ritual: após gestos suficientes + inatividade, a obra assenta.
     if (emRitual && !assentandoRitual && !guardando) {
@@ -575,10 +694,11 @@ function lavar() {
     timerRecuo = setTimeout(recolherFerramentas, RECUO_MS);
     return;
   }
-  if (inicioLavagem !== null) return;
+  if (inicioLavagem !== null || replay) return;
   if (reduzMovimento.matches) fluido.desbotar(1);
   else inicioLavagem = performance.now();
   limparEstrelas();
+  gravador.limpar(); // água limpa → a semente recomeça do zero
   // Lavar não conta como guardar nem zera a contagem do ritual; só rearma
   // o relógio de inatividade (senão a bacia recém-lavada assentaria vazia).
   ultimaInteracao = performance.now();
@@ -604,7 +724,7 @@ const hanko = document.getElementById('hanko');
  * @param {boolean} ehFundacao - a primeira obra (vinda do ritual)
  */
 async function guardar(ehFundacao = false) {
-  if (guardando || obras === null) return;
+  if (guardando || obras === null || replay) return;
   guardando = true;
   recolherFerramentas();
   clearTimeout(timerRecuo);
@@ -653,7 +773,13 @@ async function guardar(ehFundacao = false) {
   if (!reduz) await enrolarPergaminho(dataUrl);
 
   // Registra a obra na estante (modo, batismo, haiku clássico escolhido).
-  await registrarObra(dataUrl, tom.calidez, ehFundacao, { criadaEm, semente, haiku });
+  // A semente de replay (só a água grava gestos): copia os eventos agora, a
+  // limpeza logo abaixo zera o gravador para a próxima obra.
+  const gestos = ehUkiyoe ? [] : gravador.eventos.slice();
+  const aspecto = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  await registrarObra(dataUrl, tom.calidez, ehFundacao, { criadaEm, semente, haiku, gestos, aspecto });
+  registrarMetrica('guardou');
+  gravador.limpar();
 
   // 5. Limpa (cada motor à sua maneira), cena escondida, volta ao ocioso.
   if (ehUkiyoe) ukiyoe.limpar();
@@ -768,13 +894,42 @@ async function registrarObra(dataUrl, calidez, ehFundacao, extras = {}) {
     obra.haikuPt = hk.pt;
     obra.haikuAutor = hk.autor;
   }
+  // Semente de replay: os gestos empacotados num código compacto (poucos KB),
+  // guardado no IndexedDB ao lado da imagem.
+  let codigoSemente = null;
+  if (extras.gestos && extras.gestos.length) {
+    try {
+      codigoSemente = await codificarSemente({
+        modo: idModo,
+        nome: obra.nome,
+        aspecto: extras.aspecto || 1,
+        eventos: extras.gestos,
+      });
+    } catch {
+      codigoSemente = null; // sem semente, a obra segue normal
+    }
+  }
+  obra.temSemente = !!codigoSemente;
   try {
     await idbGravar(id, dataUrl);
+    if (codigoSemente) await idbGravar(id + '#semente', codigoSemente);
   } catch {
     obra.imagem = dataUrl; // fallback: embutida (sem IndexedDB)
+    if (codigoSemente) obra.semente = codigoSemente;
   }
   obras.push(obra);
   salvarEstante();
+}
+
+/** O código da semente de uma obra (ou null, se ela não tem gestos gravados). */
+async function obterSemente(obra) {
+  if (obra.semente) return obra.semente;
+  if (!obra.temSemente) return null;
+  try {
+    return await idbLer(obra.id + '#semente');
+  } catch {
+    return null;
+  }
 }
 
 /** Recupera a imagem de uma obra: embutida (obras antigas/fallback) ou
@@ -800,6 +955,7 @@ function salvarEstante() {
     if (i >= 0) {
       const [removida] = obras.splice(i, 1);
       idbApagar(removida.id); // não deixa a imagem órfã no banco
+      idbApagar(removida.id + '#semente'); // e a semente de replay
       salvarEstante();
     }
     // Se só a fundação resta e ainda não cabe, desiste em silêncio: a
@@ -818,6 +974,15 @@ function esconderConvite() {
   if (conviteEscondido) return;
   conviteEscondido = true;
   convite.classList.add('escondida');
+  document.getElementById('aviso-metricas').hidden = true;
+}
+
+/** Um recado breve no lugar do convite (ex.: o replay de uma semente). Some
+ *  no próximo toque, como a dica da primeira visita. */
+function mostrarRecado(texto) {
+  convite.textContent = texto;
+  conviteEscondido = false;
+  convite.classList.remove('escondida');
 }
 
 /**
@@ -1053,6 +1218,25 @@ const focoAutor = document.getElementById('foco-autor');
 const focoAcoes = document.getElementById('foco-acoes');
 const botaoBaixarFoco = document.getElementById('foco-baixar');
 const botaoApagarFoco = document.getElementById('foco-apagar');
+const botaoPergaminhoFoco = document.getElementById('foco-pergaminho');
+const botaoSementeFoco = document.getElementById('foco-semente');
+
+/**
+ * O haiku de uma obra, pronto para exibir: { ja:[versos], pt:[versos],
+ * autor }. Obra com haiku CLÁSSICO → os 3 versos (da obra, ou buscados pelo id
+ * na coleção, para obras anteriores aos versos). Obra antiga sem clássico → o
+ * poema bilíngue gerado (sem autor).
+ */
+function poemaDaObra(o) {
+  if (o.haikuId || o.haikuJp) {
+    const clas = o.haikuId ? HAIKUS.find((h) => h.id === o.haikuId) : null;
+    const ja = o.haikuJpLinhas || (clas && clas.jpLinhas) || [o.haikuJp];
+    const pt = (o.haikuPt || (clas && clas.pt) || '').split(' / ').filter(Boolean);
+    return { ja, pt, autor: o.haikuAutor || (clas && clas.autor) || '' };
+  }
+  const poema = gerarPoema(MODOS[o.modo] || MODOS.agua, hash(o.id));
+  return { ja: poema.ja, pt: poema.pt, autor: '' };
+}
 
 let galeria = null; // instância Three.js (criada sob demanda)
 let navGaleria = null;
@@ -1114,6 +1298,7 @@ async function repovoarTemplo() {
       haikuJpLinhas: o.haikuJpLinhas,
       haikuPt: o.haikuPt,
       haikuAutor: o.haikuAutor,
+      temSemente: !!(o.temSemente || o.semente), // há gestos p/ o replay?
     }))
   );
   await galeria.pendurarObras(lista);
@@ -1161,25 +1346,22 @@ function quadroGaleria(t) {
   if (obraFoco) {
     if (focoIdAtual !== obraFoco.id) {
       focoIdAtual = obraFoco.id;
-      if (obraFoco.haikuId || obraFoco.haikuJp) {
-        // Obra com haiku CLÁSSICO: revela o haiku (japonês em 3 colunas) +
-        // tradução + autor. As 3 linhas vêm da obra; se faltarem (obra antiga),
-        // busca na coleção pelo id; em último caso, o texto corrido.
-        const clas = obraFoco.haikuId ? HAIKUS.find((h) => h.id === obraFoco.haikuId) : null;
-        const linhas = obraFoco.haikuJpLinhas || (clas && clas.jpLinhas) || [obraFoco.haikuJp];
-        const pt = obraFoco.haikuPt || (clas && clas.pt) || '';
-        const autor = obraFoco.haikuAutor || (clas && clas.autor) || '';
-        focoPoemaJa.innerHTML = linhas.join('<br>');
-        focoPoemaPt.innerHTML = pt.replace(/ \/ /g, '<br>');
-        focoAutor.textContent = autor ? '— ' + autor : '';
-      } else {
-        // Fallback (obras antigas): o poema bilíngue gerado da galeria.
-        const m = MODOS[obraFoco.modo] || MODOS.agua;
-        const poema = gerarPoema(m, hash(obraFoco.id));
-        focoPoemaJa.innerHTML = poema.ja.join('<br>');
-        focoPoemaPt.innerHTML = poema.pt.join('<br>');
-        focoAutor.textContent = '';
-      }
+      // O haiku da obra (japonês em colunas + tradução + autor).
+      const poema = poemaDaObra(obraFoco);
+      focoPoemaJa.textContent = '';
+      poema.ja.forEach((l, i) => {
+        if (i) focoPoemaJa.appendChild(document.createElement('br'));
+        focoPoemaJa.appendChild(document.createTextNode(l));
+      });
+      focoPoemaPt.textContent = '';
+      poema.pt.forEach((l, i) => {
+        if (i) focoPoemaPt.appendChild(document.createElement('br'));
+        focoPoemaPt.appendChild(document.createTextNode(l));
+      });
+      focoAutor.textContent = poema.autor ? '— ' + poema.autor : '';
+      // Semente só existe para obras com gestos gravados (as novas).
+      botaoSementeFoco.hidden = !obraFoco.temSemente;
+      botaoSementeFoco.textContent = 'semente';
       // A fundação (元) é permanente: esconde "apagar". Reset do confirmar.
       botaoApagarFoco.hidden = !!obraFoco.ehFundacao;
       confirmandoApagarFoco = false;
@@ -1225,6 +1407,75 @@ botaoBaixarFoco.addEventListener('click', () => {
   if (obra) exportarImagem(obra, botaoBaixarFoco, 'baixar');
 });
 
+// --- A obra sai do jogo (IDEIA v2, §4) -------------------------------------
+
+/** No celular (toque), usa a folha de compartilhar nativa; no desktop, baixa. */
+const ehToque = () => window.matchMedia('(pointer: coarse)').matches;
+
+function obraDoFoco() {
+  const f = navGaleria && navGaleria.focoAtual();
+  return f ? obras.find((o) => o.id === f.id) : null;
+}
+
+// Pergaminho: PNG alto com pintura + nome + haiku + hanko + "pintado no
+// Suminagashi" — pronto para postar.
+botaoPergaminhoFoco.addEventListener('click', async () => {
+  const obra = obraDoFoco();
+  if (!obra) return;
+  const imagem = await obterImagem(obra);
+  if (!imagem) return;
+  botaoPergaminhoFoco.textContent = 'compondo…';
+  try {
+    const poema = poemaDaObra(obra);
+    const blob = await comporPergaminho({ imagem, nome: obra.nome, data: new Date(obra.criadaEm), ...poema });
+    const arquivo = nomeDeArquivo(obra, 'png').replace(/\.png$/, '-pergaminho.png');
+    const file = new File([blob], arquivo, { type: 'image/png' });
+    let compartilhou = false;
+    if (ehToque() && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: obra.nome });
+        compartilhou = true;
+      } catch {
+        /* cancelou a folha: cai no download */
+      }
+    }
+    if (!compartilhou) baixarArquivo(URL.createObjectURL(blob), arquivo, true);
+    registrarMetrica('compartilhou_pergaminho');
+  } finally {
+    setTimeout(() => (botaoPergaminhoFoco.textContent = 'pergaminho'), 900);
+  }
+});
+
+// Semente: um link que faz a obra se pintar de novo em qualquer navegador.
+botaoSementeFoco.addEventListener('click', async () => {
+  const obra = obraDoFoco();
+  if (!obra) return;
+  const codigo = await obterSemente(obra);
+  if (!codigo) return;
+  const link = `${location.origin}${location.pathname}#s=${codigo}`;
+  let ok = false;
+  if (ehToque() && navigator.share) {
+    try {
+      await navigator.share({ title: obra.nome, text: `«${obra.nome}» — veja se pintar de novo.`, url: link });
+      ok = true;
+    } catch {
+      /* cancelou: tenta copiar */
+    }
+  }
+  if (!ok) {
+    try {
+      await navigator.clipboard.writeText(link);
+      botaoSementeFoco.textContent = 'link copiado';
+      ok = true;
+    } catch {
+      window.prompt('copie o link da semente:', link); // sem clipboard (http)
+      ok = true;
+    }
+  }
+  if (ok) registrarMetrica('compartilhou_semente');
+  setTimeout(() => (botaoSementeFoco.textContent = 'semente'), 1600);
+});
+
 // Apagar a obra em foco: dois toques (clique → "confirmar?" → confirma). A
 // fundação não chega aqui (o botão fica escondido). Após apagar, sai do foco
 // e repovoa o templo; se esvaziar, mostra o aviso.
@@ -1242,6 +1493,7 @@ botaoApagarFoco.addEventListener('click', async () => {
   if (i >= 0) {
     const [removida] = obras.splice(i, 1);
     idbApagar(removida.id); // libera a imagem do banco (best-effort)
+    idbApagar(removida.id + '#semente'); // e a semente de replay
     salvarEstante();
   }
   navGaleria.sairFoco();
@@ -1323,6 +1575,7 @@ botaoApagar.addEventListener('click', () => {
   }
   const [removida] = obras.splice(focoEstante, 1);
   idbApagar(removida.id); // libera a imagem do banco (best-effort)
+  idbApagar(removida.id + '#semente'); // e a semente de replay
   salvarEstante();
   if (obras.length === 0) fecharEstante();
   else {
@@ -1466,6 +1719,8 @@ function aplicarModo() {
   botaoModo.textContent = ehUkiyoe ? '浮' : '◐';
   botaoModo.title = ehUkiyoe ? 'ukiyo-e (trocar para água)' : 'água (trocar para ukiyo-e)';
   desfazerBtn.hidden = !ehUkiyoe;
+  // Congelador: com um único modo ativo (a v1 é só a água), o alternador some.
+  botaoModo.hidden = MODOS_ATIVOS.length < 2;
 
   montarPaleta();
   if (ehUkiyoe) aplicarPincelUkiyoe();
@@ -1473,7 +1728,10 @@ function aplicarModo() {
 }
 
 function trocarModo() {
-  idModo = idModo === 'ukiyoe' ? 'agua' : 'ukiyoe';
+  // gira entre os modos ATIVOS (o congelador decide quais — ver modos.js)
+  const i = MODOS_ATIVOS.indexOf(idModo);
+  idModo = MODOS_ATIVOS[(i + 1) % MODOS_ATIVOS.length];
+  gravador.limpar(); // outro motor: a gravação da obra anterior não vale
   modo = MODOS[idModo];
   gravarArmazenado(CHAVE_MODO, idModo);
   aplicarModo();
@@ -1498,14 +1756,21 @@ window.addEventListener('resize', () => {
 if (!tomFundacao) {
   emRitual = true;
   convite.textContent = TEXTO_CONVITE;
+  // Demo com contagem ligada: o jogador é avisado (ver metricas.js).
+  if (metricasAtivas()) document.getElementById('aviso-metricas').hidden = false;
 } else {
   conviteEscondido = true;
   convite.classList.add('escondida');
 }
 
+registrarMetrica('visita');
+
 atualizarAtmosfera();
 setInterval(atualizarAtmosfera, 60000);
 requestAnimationFrame(quadro);
+
+// Chegou por um link de semente (#s=...)? A obra se pinta de novo.
+if (location.hash.startsWith('#s=')) iniciarReplay(location.hash.slice(3));
 
 // Migra imagens de obras antigas (que ficavam embutidas no localStorage)
 // para o IndexedDB, aliviando a cota. Best-effort, em segundo plano.

@@ -239,6 +239,10 @@ export const MODO_UKIYOE = {
   },
 };
 
-// COSMOS está ARQUIVADO do alternador (a régua agora é água ↔ ukiyo-e), mas
-// fica aqui registrado — nada se perde; basta recolocá-lo no ciclo do toggle.
 export const MODOS = { agua: MODO_AGUA, cosmos: MODO_COSMOS, ukiyoe: MODO_UKIYOE };
+
+// O CONGELADOR (IDEIA v2, §3): a v1 é SÓ a água — muito bem feita. Ukiyo-e e
+// cosmos ficam inteiros no código, mas fora do alternador até a v1 provar
+// demanda. Para descongelar a 1ª expansão: ['agua', 'ukiyoe']. Com um modo só,
+// o botão de alternar some da barra.
+export const MODOS_ATIVOS = ['agua'];
