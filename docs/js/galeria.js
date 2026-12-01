@@ -1155,6 +1155,13 @@ const amort = (k, dt) => 1 - Math.exp(-k * dt);
  *   ATIVIDADE — a câmera desce sobre a areia ou o papel e o gesto PINTA nele.
  */
 const VEL_MAX = 2.6; // m/s: teto da caminhada (no jardim as distâncias são longas)
+// móveis da sala para o teclado não atravessar: [x, z, raio] (andon e mesa
+// baixa — ver criarCena)
+const OBSTACULOS_SALA = [
+  [-2.15, -1.7, 0.5],
+  [-0.9, 0.7, 0.75],
+];
+const VEL_TECLADO = 1.7; // m/s: andar com WASD (passo calmo)
 const VEL_PORTA = 2.2; // m/s nos trechos intermediários da rota (sem frear)
 const DUR_ATIVIDADE = 1.1; // s: descida da câmera até a superfície (e volta)
 const ATIVIDADE_FILL = 0.84; // fração da tela que a superfície ocupa
@@ -1256,11 +1263,15 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     p.y = e.clientY;
 
     if (pintando && e.pointerId === idArraste) {
-      const px = pixelNaSuperficie(e);
-      if (px) {
-        atividade.sup.motor.mover(px.x, px.y);
-        atividade.sup.textura.needsUpdate = true;
+      // os eventos "coalescidos" trazem TODOS os pontos que o dedo/mouse
+      // passou desde o último quadro (o navegador junta vários num só) —
+      // mais pontos = traço mais fiel e fluido
+      const eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      for (const ev of eventos.length ? eventos : [e]) {
+        const px = pixelNaSuperficie(ev);
+        if (px) atividade.sup.motor.mover(px.x, px.y);
       }
+      atividade.sup.textura.needsUpdate = true;
       return;
     }
 
@@ -1350,7 +1361,94 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     const sup = marcado(hit.object, 'superficie');
     if (sup) return entrarAtividade(galeria.superficies[sup.userData.superficie]);
     if (marcado(hit.object, 'porta')) return galeria.alternarPorta();
-    caminharPara(hit);
+    // no computador anda-se com o teclado (WASD); tocar para andar fica só
+    // no toque (celular/tablet), onde não há teclado
+    if (e.pointerType !== 'mouse') caminharPara(hit);
+  }
+
+  // --- TECLADO: WASD / setas -------------------------------------------------
+  // W/S anda para frente/trás na direção do olhar (só o yaw: olhar para o chão
+  // não faz afundar); A/D anda de lado. Shift anda devagar (para contemplar).
+  // A velocidade sobe e desce com amortecimento — começar e parar são macios.
+  const teclas = new Set();
+  const vel = new THREE.Vector2(); // m/s no plano (x, z)
+  const MAPA_TECLAS = {
+    KeyW: 'f', ArrowUp: 'f', KeyS: 't', ArrowDown: 't',
+    KeyA: 'e', ArrowLeft: 'e', KeyD: 'd', ArrowRight: 'd',
+  };
+  window.addEventListener('keydown', (e) => {
+    if (canvas.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.shiftKey) teclas.add('devagar');
+    const k = MAPA_TECLAS[e.code];
+    if (!k) return;
+    e.preventDefault();
+    teclas.add(k);
+    rota = []; // o teclado assume (cancela uma caminhada por toque)
+  });
+  window.addEventListener('keyup', (e) => {
+    if (!e.shiftKey) teclas.delete('devagar');
+    const k = MAPA_TECLAS[e.code];
+    if (k) teclas.delete(k);
+  });
+  window.addEventListener('blur', () => teclas.clear());
+
+  /** Leva um passo do teclado para onde dá para estar: paredes da sala, o
+   *  shoji (só se passa pelo vão da porta aberta) e os limites do jardim. */
+  const RAIO_CORPO = 0.3;
+  const MEIO_VAO = LARG_PAINEL - RAIO_CORPO; // a porta aberta tem 2 painéis de vão
+  function passoValido(x0, z0, x, z) {
+    const dentroAntes = x0 > X_SHOJI;
+    const noVao = galeria.portaAberta() && Math.abs(z) < MEIO_VAO;
+    if (!noVao) {
+      // a parede de shoji: fica-se do lado em que se estava
+      if (dentroAntes) x = Math.max(x, X_SHOJI + RAIO_CORPO);
+      else x = Math.min(x, X_SHOJI - RAIO_CORPO);
+    }
+    // atravessando o vão: o batente segura de lado
+    if (Math.abs(x - X_SHOJI) < RAIO_CORPO + 0.02) z = trava(z, -MEIO_VAO, MEIO_VAO);
+    if (x > X_SHOJI) {
+      x = Math.min(x, LARGURA / 2 - MARGEM_PAREDE);
+      z = trava(z, -PROFUND / 2 + MARGEM_PAREDE, PROFUND / 2 - MARGEM_PAREDE);
+      // os móveis da sala (círculos simples): desliza-se em volta deles
+      for (const [ox, oz, r] of OBSTACULOS_SALA) {
+        const dx = x - ox;
+        const dz = z - oz;
+        const d = Math.hypot(dx, dz);
+        if (d < r && d > 1e-4) {
+          x = ox + (dx / d) * r;
+          z = oz + (dz / d) * r;
+        }
+      }
+      return { x, z };
+    }
+    if (x > X_SHOJI - RAIO_CORPO) return { x, z }; // dentro do vão
+    return galeria.jardim.restringir(x, z);
+  }
+
+  function andarTeclado(dt) {
+    let f = 0;
+    let l = 0;
+    if (!focado && !atividade) {
+      if (teclas.has('f')) f += 1;
+      if (teclas.has('t')) f -= 1;
+      if (teclas.has('d')) l += 1;
+      if (teclas.has('e')) l -= 1;
+    }
+    const n = Math.hypot(f, l) || 1;
+    const v = (teclas.has('devagar') ? VEL_TECLADO * 0.45 : VEL_TECLADO) / n;
+    // frente = direção do olhar no chão; direita = perpendicular
+    const sx = Math.sin(yaw);
+    const cz = -Math.cos(yaw);
+    const alvoX = (sx * f - cz * l) * v;
+    const alvoZ = (cz * f + sx * l) * v;
+    const k = reduzMovimento ? 1 : amort(f || l ? 7 : 9, dt);
+    vel.x += (alvoX - vel.x) * k;
+    vel.y += (alvoZ - vel.y) * k;
+    if (Math.abs(vel.x) + Math.abs(vel.y) < 1e-4) return;
+    const p = passoValido(pos.x, pos.z, pos.x + vel.x * dt, pos.z + vel.y * dt);
+    pos.x = p.x;
+    pos.z = p.z;
   }
 
   /** Entra em FOCO numa obra: trava de frente para ela e calcula a distância
@@ -1545,6 +1643,7 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     const kOlhar = reduzMovimento ? 1 : amort(VEL_OLHAR, dt);
     yaw += (yawAlvo - yaw) * kOlhar;
     pitch += (pitchAlvo - pitch) * kOlhar;
+    andarTeclado(dt);
     caminhar(dt);
     camera.position.copy(pos);
     // Aplica yaw/pitch (sem roll).

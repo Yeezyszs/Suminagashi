@@ -244,18 +244,26 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
   grupo.add(instanciar(new THREE.CylinderGeometry(1, 1, 0.08, 9), matPedra, pedras));
 
   // --- KARESANSUI: o canteiro de areia --------------------------------------
+  // Ilhas de musgo (kokejima) com contorno irregular: o raio varia com o
+  // ângulo (duas "ondas" de forma). O MESMO contorno vai para o motor da
+  // areia, para os anéis rastelados abraçarem a ilha de verdade.
+  const contorno = (r, i) => (a) =>
+    r * (1 + 0.13 * Math.sin(2 * a + ruido(i, 21) * 6) + 0.07 * Math.sin(3 * a + ruido(i, 22) * 6));
+  // as pedras: uma principal alta e companheiras menores (o trio clássico)
   const rochasKare = [
-    { x: -1.2, z: 0.25, r: 0.45 },
-    { x: 0.95, z: -0.55, r: 0.32 },
-    { x: 1.75, z: 0.75, r: 0.22 },
-  ];
+    { x: -1.2, z: 0.25, r: 0.5, alt: 0.55, comp: [[0.34, 0.12, 0.17]] },
+    { x: 0.95, z: -0.55, r: 0.36, alt: 0.38, comp: [[-0.22, 0.16, 0.12]] },
+    { x: 1.75, z: 0.75, r: 0.24, alt: 0.2, comp: [] },
+  ].map((p, i) => ({ ...p, ilha: contorno(p.r, i) }));
   const motorKare = criarKaresansui(KARE.larg, KARE.prof, rochasKare);
   const texKare = new THREE.CanvasTexture(motorKare.canvas);
   texKare.colorSpace = THREE.SRGBColorSpace;
   texKare.anisotropy = 8;
+  // a luz rasante já vem calculada no próprio canvas (relevo → luz), então a
+  // areia não precisa de bumpMap
   const areia = new THREE.Mesh(
     new THREE.PlaneGeometry(KARE.larg, KARE.prof),
-    new THREE.MeshStandardMaterial({ map: texKare, bumpMap: texKare, bumpScale: 1.4, roughness: 1, metalness: 0 })
+    new THREE.MeshStandardMaterial({ map: texKare, roughness: 1, metalness: 0 })
   );
   areia.rotation.x = -Math.PI / 2;
   areia.position.set(KARE.cx, CHAO + 0.05, KARE.cz);
@@ -270,20 +278,63 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
   ]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), matPedra);
     b.position.set(x, CHAO + 0.08, z);
+    b.userData.superficie = 'karesansui'; // tocar na moldura também rastela
     grupo.add(b);
   }
-  // as pedras do jardim seco, meio enterradas, com musgo na base
-  const matMusgo = new THREE.MeshStandardMaterial({ color: 0x55663a, roughness: 1, metalness: 0 });
+  // As pedras: esfera subdividida e deformada por ruído (faces de rocha
+  // partida, não um poliedro liso), achatada em cima e meio enterrada.
+  const matPedraKare = new THREE.MeshStandardMaterial({ color: 0x67645c, roughness: 0.95, metalness: 0 });
+  function rochaNatural(r, alt, semente) {
+    const geo = new THREE.IcosahedronGeometry(1, 3);
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3();
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k);
+      const n =
+        0.16 * Math.sin(v.x * 3.1 + semente) * Math.cos(v.z * 2.7 - semente) +
+        0.09 * Math.sin(v.y * 5.3 + v.x * 4.1 + semente * 2) +
+        0.05 * Math.sin(v.z * 9 + v.y * 7 + semente * 3);
+      v.multiplyScalar(1 + n);
+      // topo achatado e faces mais retas (rocha de rio/montanha)
+      if (v.y > 0.55) v.y = 0.55 + (v.y - 0.55) * 0.35;
+      pos.setXYZ(k, v.x * r, v.y * alt, v.z * r * 0.85);
+    }
+    geo.computeVertexNormals();
+    return new THREE.Mesh(geo, matPedraKare);
+  }
+  const matMusgo = new THREE.MeshStandardMaterial({ color: 0x4f6234, roughness: 1, metalness: 0 });
   rochasKare.forEach((p, i) => {
-    const rocha = new THREE.Mesh(new THREE.IcosahedronGeometry(p.r, 0), matRocha);
-    rocha.scale.set(1.25, 0.8, 1);
-    rocha.rotation.set(ruido(i, 1), ruido(i, 2) * 6, ruido(i, 3) * 0.4);
-    rocha.position.set(KARE.cx + p.x, CHAO + 0.05 + p.r * 0.35, KARE.cz + p.z);
-    grupo.add(rocha);
-    const musgo = new THREE.Mesh(new THREE.CircleGeometry(p.r * 1.15, 12), matMusgo);
+    const cx = KARE.cx + p.x;
+    const cz = KARE.cz + p.z;
+    // a ilha de musgo, levemente abaulada, com o contorno irregular
+    const forma = new THREE.Shape();
+    for (let k = 0; k <= 40; k++) {
+      const a = (k / 40) * Math.PI * 2;
+      const r = p.ilha(a);
+      // Shape está no plano XY; após girar −90° em X, o y vira −Z
+      if (k === 0) forma.moveTo(Math.cos(a) * r, -Math.sin(a) * r);
+      else forma.lineTo(Math.cos(a) * r, -Math.sin(a) * r);
+    }
+    const musgo = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(forma, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.05, bevelSegments: 3, curveSegments: 40 }),
+      matMusgo
+    );
     musgo.rotation.x = -Math.PI / 2;
-    musgo.position.set(rocha.position.x, CHAO + 0.055, rocha.position.z);
+    musgo.position.set(cx, CHAO + 0.03, cz);
+    musgo.userData.superficie = 'karesansui'; // pedras e musgo fazem parte do jardim seco
     grupo.add(musgo);
+    const rocha = rochaNatural(p.r * 0.72, p.alt, i * 1.7 + 0.4);
+    rocha.rotation.y = ruido(i, 2) * 6;
+    rocha.position.set(cx, CHAO + 0.04, cz);
+    rocha.userData.superficie = 'karesansui';
+    grupo.add(rocha);
+    for (const [ox, oz, rr] of p.comp) {
+      const c = rochaNatural(rr, rr * 0.8, i * 3.1 + ox * 10);
+      c.rotation.y = ruido(i, 5) * 6;
+      c.position.set(cx + ox, CHAO + 0.05, cz + oz);
+      c.userData.superficie = 'karesansui';
+      grupo.add(c);
+    }
   });
 
   // --- ENSŌ: o pavilhão (azumaya) com a mesa e o papel ----------------------
@@ -458,7 +509,9 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
    *  dos limites, fora do lago (a não ser sobre a ponte) e fora da areia. */
   function restringir(x, z) {
     if (x > X_ENGAWA - 0.05) {
-      return { x: trava(x, X_ENGAWA + 0.15, X_SHOJI - 0.3), z: trava(z, -3.0, 3.0) };
+      // na varanda: a parede da casa segura atrás; pela borda da frente
+      // desce-se para o jardim (o passo seguinte já cai no ramo de baixo)
+      return { x: Math.min(x, X_SHOJI - 0.3), z: trava(z, -3.0, 3.0) };
     }
     x = trava(x, LIMITES.x0, LIMITES.x1);
     z = trava(z, LIMITES.z0, LIMITES.z1);

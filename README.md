@@ -206,7 +206,8 @@ seu navegador (`localStorage`); nada sai dele.
 A aba da estante abre **O Templo**: uma galeria 3D em primeira pessoa (um
 cômodo de tatami com shoji, tokonoma e mobília) onde as obras ficam
 **penduradas como kakemono**. A luz muda com a **hora real** (luar de
-madrugada → âmbar de entardecer). Arrastar = olhar, tocar = caminhar;
+madrugada → âmbar de entardecer). No computador, **W A S D** (ou as setas)
+anda e arrastar olha (Shift anda devagar); no celular, tocar = caminhar;
 **clicar numa obra** aproxima até quase tela cheia, com zoom. É a única parte
 do projeto que usa uma dependência — **Three.js**, *vendorado* localmente e
 carregado só ao abrir o templo (o ateliê segue vanilla, e tudo abre offline).
@@ -224,10 +225,18 @@ abre a passagem para a varanda e, dela, para um jardim japonês — lago com
 ponte arqueada, caminho de pedras, bambuzal, lanternas de pedra que acendem à
 noite. Cada lugar do jardim é uma **técnica de arte**, com o seu próprio gesto:
 
-- **karesansui** (枯山水, o jardim seco) — tocar na areia desce a vista sobre o
-  canteiro; arrastar é o rastelo, que deixa sulcos novos em volta das pedras.
+- **karesansui** (枯山水, o jardim seco) — tocar no canteiro desce a vista sobre
+  ele; arrastar é o rastelo de madeira, que cava sulcos fundos no cascalho
+  (o canteiro é um mapa de relevo iluminado pela luz rasante da manhã). O
+  padrão inicial é o dos templos: linhas retas no "mar", anéis em volta das
+  ilhas de musgo e sulcos que seguem a borda.
 - **ensō** (円相, o círculo zen) — no pavilhão, um único traço de pincel por
-  folha; a tinta acaba no caminho e o fim do círculo se abre em fios.
+  folha; a tinta acaba no caminho, o fim do círculo se abre em fios e, ao
+  soltar, o pincel ainda desliza e a ponta afina.
+
+O rastelo e o pincel são **puxados por um cordão** (lazy brush): só andam
+quando o dedo se afasta, sempre na direção dele — o tremor da mão some e as
+curvas saem redondas.
 
 A areia e o papel ficam salvos. As outras plataformas de pedra do jardim são
 **vagas** reservadas para as próximas técnicas.

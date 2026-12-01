@@ -1340,7 +1340,30 @@ async function abrirGaleria() {
   galeria.redimensionar();
   anteriorGaleria = null;
   loopGaleria = requestAnimationFrame(quadroGaleria);
+  mostrarDicaTeclas();
 }
+
+// No computador anda-se com WASD: a dica aparece ao entrar no templo e some
+// no primeiro passo (ou sozinha, depois de um tempo).
+const dicaTeclas = document.getElementById('dica-teclas');
+const temTeclado = matchMedia('(hover: hover) and (pointer: fine)').matches;
+let timerDica = null;
+function esconderDicaTeclas() {
+  if (dicaTeclas.hidden || dicaTeclas.classList.contains('sumindo')) return;
+  dicaTeclas.classList.add('sumindo');
+  clearTimeout(timerDica);
+  timerDica = setTimeout(() => (dicaTeclas.hidden = true), 1300);
+}
+function mostrarDicaTeclas() {
+  if (!temTeclado) return;
+  clearTimeout(timerDica);
+  dicaTeclas.classList.remove('sumindo');
+  dicaTeclas.hidden = false;
+  timerDica = setTimeout(esconderDicaTeclas, 9000);
+}
+window.addEventListener('keydown', (e) => {
+  if (galeriaAberta && /^(Key[WASD]|Arrow)/.test(e.code)) esconderDicaTeclas();
+});
 
 /** Carrega as imagens (do IndexedDB) e (re)pendura a coleção no templo.
  *  Chamada ao abrir e após apagar uma obra. */
@@ -1377,6 +1400,7 @@ function fecharGaleria() {
   }
   atividadeUI.hidden = true;
   atividadeMostrada = null;
+  dicaTeclas.hidden = true;
   focoIdAtual = null;
   focoObraEl.classList.remove('visivel');
   focoObraEl.hidden = true;

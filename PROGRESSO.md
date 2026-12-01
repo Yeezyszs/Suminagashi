@@ -64,7 +64,7 @@ tom educacional. UI mínima e em português.
 | 19 | `4acfe78`+ | **Haiku que lê a obra** | Coleção curada de haikus clássicos (verificada) + seleção que cruza o retrato da obra com as etiquetas; o haiku é revelado ao aproximar da obra no templo (japonês em 3 colunas + tradução + autor). _O traçado manual chegou a existir e foi removido (`f4ec254`) — não ficou funcional._ |
 | 20 | (ukiyo-e) | **Modo ukiyo-e** | Novo motor de pintura de LINHA (Canvas 2D), o oposto do fluido: contorno sumi modulado, preenchimento chapado, padrões (espuma/chuva), papel washi, camadas + desfazer. Integrado como modo irmão da água (alternador água ↔ ukiyo-e; cosmos arquivado). |
 | 21 | (v1 demo) | **A v1 enxuta (IDEIA v2)** | Congelador (`MODOS_ATIVOS = ['agua']`: ukiyo-e e cosmos no código, fora do alternador); dica única "toque a água."; **pergaminho** exportável (PNG para postar); **semente de replay** (gestos gravados → link que repinta a obra, com remix); contagem anônima da demo, desligada por padrão. |
-| 22 | (jardim) | **O Jardim** | O shoji vira PORTA (4 painéis em trilhos; os do meio deslizam). Lá fora: varanda (engawa), lago com ponte arqueada, caminho de pedras, bambuzal, lanternas que acendem à noite, árvores — e VAGAS para as próximas técnicas. Duas técnicas vivas: **karesansui** (rastelar a areia) e **ensō** (um traço de pincel). A areia e o papel ficam salvos. |
+| 22 | (jardim) | **O Jardim** | O shoji vira PORTA (4 painéis em trilhos; os do meio deslizam). Lá fora: varanda (engawa), lago com ponte arqueada, caminho de pedras, bambuzal, lanternas que acendem à noite, árvores — e VAGAS para as próximas técnicas. Duas técnicas vivas: **karesansui** (rastelar a areia) e **ensō** (um traço de pincel). A areia e o papel ficam salvos. Depois: cascalho em mapa de relevo (rastelo realista e fluido), ensō sem emendas, e **WASD** no computador. |
 
 ---
 
@@ -292,14 +292,28 @@ coisas, para ir sendo preenchido.
       paredes), velocidade com teto (o jardim é grande), olhos que acompanham
       o chão (degrau da varanda, arco da ponte, piso do pavilhão), e limites
       (não se anda no lago — só na ponte — nem na areia).
-- [x] **Karesansui** (`karesansui.js`): o canteiro de areia É um canvas (textura
-      + relevo). Tocar na areia desce a câmera sobre ela; arrastar é o rastelo
-      de 5 dentes, que alisa o que havia e deixa sulcos novos. Padrão inicial
-      clássico (linhas retas + anéis em volta das pedras); "alisar" volta a ele.
+- [x] **Karesansui** (`karesansui.js`): o canteiro é um **mapa de relevo** do
+      cascalho; o canvas é a luz rasante calculada pixel a pixel sobre ele
+      (normal × luz, oclusão nos vales, grão de granito com pintas). O rastelo
+      de madeira (5 dentes largos, 8 cm) reescreve o relevo por onde passa —
+      sem emendas, cobrindo a cunha de fora das curvas. É puxado por um
+      cordão (lazy brush): curvas redondas, sem tremor. Padrão inicial dos
+      templos: retas no "mar", anéis que abraçam as ilhas de musgo
+      irregulares e sulcos que seguem a borda; "alisar" volta a ele. Salva-se
+      o RELEVO (PNG cinza), não a imagem.
+- [x] Pedras naturais (esfera deformada por ruído, topo achatado, com
+      companheiras menores) sobre ilhas de musgo de contorno irregular — o
+      mesmo contorno que os anéis rastelados seguem.
 - [x] **Ensō** (`enso.js`): no pavilhão do bambuzal, o papel sobre a mesa. UM
       traço por folha; o pincel é feito de cerdas que secam em momentos
       diferentes — o fim do círculo se abre em fios (o *kasure*). "nova folha"
-      recomeça.
+      recomeça. Pincel puxado por cordão; cerdas opacas em modo "darken"
+      (sem escadinha nas emendas); pouso macio e, ao soltar, a ponta afina.
+- [x] **WASD** no computador (setas também; Shift = devagar): anda na direção
+      do olhar com aceleração macia, desliza nas paredes e nos móveis, só
+      atravessa o shoji pelo vão da porta aberta, desce da varanda para o
+      jardim, não entra no lago (só pela ponte) nem no canteiro. Tocar para
+      andar fica só no toque (celular). Dica discreta ao entrar no templo.
 - [x] A areia e o papel ficam **salvos** (IndexedDB, `jardim:<id>`).
 - [x] **Vagas** (`VAGAS` em `jardim.js`): plataformas de pedra com lanterna,
       reservadas para as próximas técnicas — pavilhão de gravura (ukiyo-e),

@@ -1053,3 +1053,26 @@ body.modo-ukiyoe {
   outline: 2px solid #f2ecdd;
   outline-offset: 2px;
 }
+
+/* Dica do teclado (só em computador): discreta, embaixo, some ao andar. */
+#dica-teclas {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  margin: 0;
+  color: #f2ecdd;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  opacity: 0.8;
+  transition: opacity 1.2s ease;
+  pointer-events: none;
+}
+#dica-teclas.sumindo {
+  opacity: 0;
+}
+#dica-teclas[hidden] {
+  display: none;
+}
