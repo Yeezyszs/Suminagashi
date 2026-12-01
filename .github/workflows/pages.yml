@@ -27,13 +27,20 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    # Versões em Node 24. O par upload-pages-artifact/deploy-pages precisa
+    # andar JUNTO: o upload@v5 grava no serviço de artefatos novo
+    # (upload-artifact@v7), que só o deploy@v5 sabe ler. Com o upload@v3 +
+    # deploy@v4 (Node 20, descontinuado), o deploy passou a achar "0
+    # artefatos" mesmo com o artefato enviado.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           # Sem build: a pasta docs/ É o site (mesma pasta que o modo
           # "Deploy from a branch → /docs" usa — os dois modos funcionam).
+          # O v5 ignora arquivos ocultos (ex.: .nojekyll) — no deploy por
+          # Actions não há Jekyll, então não fazem falta.
           path: docs
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
