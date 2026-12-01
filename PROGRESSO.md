@@ -64,7 +64,7 @@ tom educacional. UI mínima e em português.
 | 19 | `4acfe78`+ | **Haiku que lê a obra** | Coleção curada de haikus clássicos (verificada) + seleção que cruza o retrato da obra com as etiquetas; o haiku é revelado ao aproximar da obra no templo (japonês em 3 colunas + tradução + autor). _O traçado manual chegou a existir e foi removido (`f4ec254`) — não ficou funcional._ |
 | 20 | (ukiyo-e) | **Modo ukiyo-e** | Novo motor de pintura de LINHA (Canvas 2D), o oposto do fluido: contorno sumi modulado, preenchimento chapado, padrões (espuma/chuva), papel washi, camadas + desfazer. Integrado como modo irmão da água (alternador água ↔ ukiyo-e; cosmos arquivado). |
 | 21 | (v1 demo) | **A v1 enxuta (IDEIA v2)** | Congelador (`MODOS_ATIVOS = ['agua']`: ukiyo-e e cosmos no código, fora do alternador); dica única "toque a água."; **pergaminho** exportável (PNG para postar); **semente de replay** (gestos gravados → link que repinta a obra, com remix); contagem anônima da demo, desligada por padrão. |
-| 22 | (jardim) | **O Jardim** | O shoji vira PORTA (4 painéis em trilhos; os do meio deslizam). Lá fora: varanda (engawa), lago com ponte arqueada, caminho de pedras, bambuzal, lanternas que acendem à noite, árvores — e VAGAS para as próximas técnicas. Duas técnicas vivas: **karesansui** (rastelar a areia) e **ensō** (um traço de pincel). A areia e o papel ficam salvos. Depois: cascalho em mapa de relevo (rastelo realista e fluido), ensō sem emendas, e **WASD** no computador. |
+| 22 | (jardim) | **O Jardim** | O shoji vira PORTA (4 painéis em trilhos; os do meio deslizam). Lá fora: varanda (engawa), lago com ponte arqueada, caminho de pedras, bambuzal, lanternas que acendem à noite, árvores — e VAGAS para as próximas técnicas. Duas técnicas vivas: **karesansui** (rastelar a areia) e **ensō** (um traço de pincel). A areia e o papel ficam salvos. Depois: cascalho em mapa de relevo (rastelo realista e fluido), ensō sem emendas, e **WASD** no computador. Depois: **o mundo em volta** — muro tradicional, viela com postes e fiação, bairro de Tóquio e a cidade na névoa. |
 
 ---
 
@@ -330,6 +330,34 @@ coisas, para ir sendo preenchido.
       casa de chá (kintsugi), bonsai e ikebana.
 - [ ] Preencher as vagas; estações do ano no jardim; (ideia) desenvolver o
       jardim através de uma pintura.
+
+---
+
+## O mundo em volta — o jardim dentro de Tóquio
+
+- [x] **Motor gráfico**: avaliado — segue o **Three.js** (r160, vendorado).
+      Ele já tem tudo o que o mundo pede (instancing, névoa, sombras, shaders
+      próprios, pós-processamento nos addons); trocar por Babylon/PlayCanvas
+      seria reescrever tudo sem ganho, e Unity/Godot/Unreal na web quebram o
+      "zero build, abre offline" e pesam dezenas de MB no celular.
+- [x] **O lote e o muro** (`cidade.js`, `LOTE` em `jardim.js`): tsuiji-bei em
+      volta da casa e do jardim (base de pedra, reboco com manchas de chuva,
+      telhadinho de telhas com cumeeira) e um portão de madeira com telhado.
+- [x] **A viela**: asfalto com as linhas brancas nas bordas, postes de
+      concreto com braços e a fiação aérea (com a barriga da gravidade),
+      luminárias e uma máquina de bebidas em frente ao portão.
+- [x] **O bairro**: quadras de lotes com casas de 2–3 andares (telhado de
+      duas águas ou laje com caixa d'água), um prédio pequeno aqui e ali;
+      no anel do meio, casas e prédios de apartamento; no horizonte, torres
+      e uma torre de transmissão de treliça na névoa. Gerado por código
+      (sempre o mesmo bairro) e juntado em poucas malhas (1 chamada de
+      desenho por tipo); janelas numa textura que se repete.
+- [x] **Noite**: janelas acesas (quentes e frias) pelo emissiveMap, postes e a
+      máquina de bebidas brilham — sem luz extra na cena.
+- [x] **Céu** em cúpula com degradê (horizonte = névoa; zênite azulado de dia)
+      e **névoa** que abre ao abrir a porta (a sala mantém a sua bruma).
+- [ ] Próximo (gráfico/ambientação): árvores de verdade, água com reflexo,
+      grama, vento, pós-processamento (bloom/AO), detalhes de rua.
 
 ---
 

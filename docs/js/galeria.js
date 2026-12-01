@@ -38,7 +38,8 @@ const LUZ_INTENSIDADE = 2.1;
 const AMBIENTE_COR = 0xf0e8d6;
 const AMBIENTE_INTENSIDADE = 1.05; // preenchimento alto: nada de cantos pretos
 const FOG_COR = 0xcdbfa6;
-const FOG_DENSIDADE = 0.035;
+const FOG_DENSIDADE = 0.035; // dentro da casa: a névoa dá profundidade à sala
+const FOG_FORA = 0.0035; // lá fora: a cidade some aos poucos (~400 m)
 
 const DPR_MAXIMO = 2;
 
@@ -786,6 +787,46 @@ function criarLuz(cena) {
 }
 
 // ---------------------------------------------------------------------------
+// O céu: uma cúpula com degradê (horizonte → zênite) que acompanha a câmera.
+// O horizonte tem a MESMA cor da névoa — os prédios distantes se dissolvem
+// nele sem emenda. Passa pelo mesmo tone mapping dos materiais.
+// ---------------------------------------------------------------------------
+
+function criarCeu() {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      horizonte: { value: new THREE.Color(FOG_COR) },
+      zenite: { value: new THREE.Color(0x8fa6bf) },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = p.xyww; // sempre no fundo (profundidade máxima)
+      }`,
+    fragmentShader: `
+      uniform vec3 horizonte;
+      uniform vec3 zenite;
+      varying vec3 vDir;
+      void main() {
+        float h = clamp(vDir.y, 0.0, 1.0);
+        vec3 c = mix(horizonte, zenite, pow(h, 0.55));
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const ceu = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), mat);
+  ceu.frustumCulled = false;
+  ceu.renderOrder = -1;
+  return ceu;
+}
+
+// ---------------------------------------------------------------------------
 // Luz viva: o ciclo do dia (color grading 3D real, não filtro 2D)
 //
 // Reaproveita o conceito do ciclo da v3, mas agora como LUZ de verdade: a
@@ -883,6 +924,8 @@ export function criarGaleria(canvas) {
 
   const { cena, matShoji, matMadeira, matMadeiraEsc, andonLuz, andonMat, paineis, jardim } = criarCena(renderer);
   const luz = criarLuz(cena);
+  const ceu = criarCeu();
+  cena.add(ceu);
 
   // Grupo das obras penduradas (limpo e remontado a cada abertura).
   const grupoObras = new THREE.Group();
@@ -941,7 +984,8 @@ export function criarGaleria(canvas) {
     return melhor;
   }
 
-  const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 100);
+  // far longo: lá fora se vê a cidade até o horizonte (a névoa esconde o fim)
+  const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 1000);
   // Olho humano perto da entrada, olhando para o tokonoma (fundo).
   camera.position.set(1.6, 1.45, 1.8);
   camera.lookAt(-0.8, 1.1, -PROFUND / 2);
@@ -991,6 +1035,14 @@ export function criarGaleria(canvas) {
     luz.ceu.intensity = atual.intAmb;
     cena.background.copy(atual.corFundo);
     cena.fog.color.copy(atual.corFundo);
+    // o céu: horizonte = névoa; zênite mais fundo — azulado de dia, quase
+    // preto-azul à noite
+    const claro = Math.min(1, Math.max(0, (atual.intSol - 0.6) / 1.7));
+    ceu.material.uniforms.horizonte.value.copy(atual.corFundo);
+    ceu.material.uniforms.zenite.value
+      .copy(atual.corFundo)
+      .multiplyScalar(0.55 + claro * 0.2)
+      .lerp(tmpCor.setHex(0x6e8fb8), claro * 0.42);
     renderer.toneMappingExposure = atual.expo;
     matShoji.emissiveIntensity = atual.shoji;
     matShoji.emissive.copy(atual.corShoji); // papel quente de dia, azul-lunar à noite
@@ -1003,6 +1055,7 @@ export function criarGaleria(canvas) {
     andonLuz.intensity = atual.andonI;
     andonMat.emissiveIntensity = atual.andonE;
     jardim.matLuz.emissiveIntensity = atual.andonE * 1.2; // as lanternas do jardim também
+    jardim.cidade.noite((1 - dia) * (1 - dia)); // janelas e postes acendem
 
     // Recalcula a sombra ~4×/s (o sol mudou um tiquinho): imperceptível, mas
     // poupa o segundo render na maioria dos quadros.
@@ -1073,7 +1126,14 @@ export function criarGaleria(canvas) {
       for (const p of paineis) p.grupo.position.z = p.zFechado + (p.zAberto - p.zFechado) * e;
       renderer.shadowMap.needsUpdate = true; // a sombra do kumiko acompanha
     }
-    jardim.grupo.visible = portaAtual > 0 || camera.position.x < X_SHOJI;
+    const fora = camera.position.x < X_SHOJI;
+    jardim.grupo.visible = portaAtual > 0 || fora;
+    // a névoa abre quando a porta abre (ou quando se está lá fora): dentro,
+    // a sala tem a sua bruma; fora, a cidade vai sumindo até o horizonte
+    const abertura = fora ? 1 : suave(portaAtual);
+    cena.fog.density = FOG_DENSIDADE + (FOG_FORA - FOG_DENSIDADE) * abertura;
+    ceu.visible = jardim.grupo.visible;
+    ceu.position.copy(camera.position);
   }
 
   redimensionar();

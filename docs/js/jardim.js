@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { criarKaresansui, contornoIlha } from './karesansui.js';
 import { criarEnso } from './enso.js';
+import { criarCidade } from './cidade.js';
 
 export const X_SHOJI = -3.0; // a parede de papel (a porta do jardim)
 export const X_ENGAWA = -4.35; // a borda externa da varanda
@@ -28,6 +29,9 @@ const PONTE = { x0: -10.4, x1: -16.6, z: 0, meia: 0.55, altura: 0.85 };
 const KARE = { cx: -9.2, cz: -7.2, larg: 5, prof: 3.5 };
 const PAVILHAO = { cx: -9.2, cz: 7.4, lado: 2.6, piso: -0.25 };
 const LIMITES = { x0: -25, x1: X_ENGAWA - 0.1, z0: -12.5, z1: 12.5 };
+// o LOTE: o retângulo do muro tradicional em volta da casa e do jardim (as
+// árvores da moldura ficam dentro dele); do lado de fora, Tóquio
+export const LOTE = { x0: -33, x1: 8, z0: -19, z1: 19 };
 
 /** Lugares reservados para as próximas técnicas. Cada um é hoje uma
  *  plataforma de pedra vazia com uma lanterna; quando a técnica chegar, o
@@ -166,10 +170,10 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
 
   // --- chão com o buraco do lago -------------------------------------------
   const forma = new THREE.Shape();
-  forma.moveTo(-36, 24); // (x, −z): a forma vira o plano XZ ao girar
-  forma.lineTo(12, 24);
-  forma.lineTo(12, -24);
-  forma.lineTo(-36, -24);
+  forma.moveTo(LOTE.x0, -LOTE.z0); // (x, −z): a forma vira o plano XZ ao girar
+  forma.lineTo(LOTE.x1, -LOTE.z0);
+  forma.lineTo(LOTE.x1, -LOTE.z1);
+  forma.lineTo(LOTE.x0, -LOTE.z1);
   forma.closePath();
   const buraco = new THREE.Path();
   contornoLago(1).forEach((p, i) => (i ? buraco.lineTo(p.x, -p.z) : buraco.moveTo(p.x, -p.z)));
@@ -585,5 +589,9 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
   areia.userData.superficie = 'karesansui';
   papel.userData.superficie = 'enso';
 
-  return { grupo, superficies, matLuz, alturaDoChao, restringir };
+  // o mundo em volta: o muro, a viela, o bairro e a cidade no horizonte
+  const cidade = criarCidade(LOTE, CHAO);
+  grupo.add(cidade.grupo);
+
+  return { grupo, superficies, matLuz, alturaDoChao, restringir, cidade };
 }

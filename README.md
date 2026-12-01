@@ -242,6 +242,13 @@ O rastelo e o pincel são **puxados por um cordão** (lazy brush): só andam
 quando o dedo se afasta, sempre na direção dele — o tremor da mão some e as
 curvas saem redondas.
 
+O jardim fica **dentro de Tóquio**: o lote é cercado por um muro tradicional
+(*tsuiji-bei* — base de pedra, reboco claro e telhadinho de telhas) com um
+portão de madeira; lá fora, a viela com as linhas brancas e os postes com a
+fiação aérea, as casas vizinhas aparecendo por cima do muro, os prédios de
+apartamento mais atrás e as torres da cidade sumindo na névoa. À noite, as
+janelas e os postes acendem.
+
 A areia e o papel ficam salvos. As outras plataformas de pedra do jardim são
 **vagas** reservadas para as próximas técnicas.
 
@@ -266,6 +273,7 @@ js/
   jardim.js    # O JARDIM: lago, ponte, caminho, bambuzal, lanternas, vagas
   karesansui.js# rastelar a areia (o canteiro é um canvas: textura + relevo)
   enso.js      # o círculo de um traço (pincel de cerdas, kasure)
+  cidade.js    # o MUNDO EM VOLTA: muro tsuiji-bei, viela, postes, bairro, Tóquio
   main.js      # orquestração, estados, guardar, estante, templo, loop
   vendor/three.module.js  # Three.js r160 vendorado (única dep; offline)
 ```
