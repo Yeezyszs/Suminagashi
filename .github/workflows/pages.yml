@@ -1,7 +1,7 @@
 # Deploy no GitHub Pages — publica o site estático a cada push na main.
 #
 # O projeto não tem build (HTML/CSS/JS vanilla), então o "deploy" é só
-# empacotar a raiz do repositório e entregar ao Pages. Para ativar:
+# empacotar a pasta docs/ e entregar ao Pages. Para ativar:
 # Settings → Pages → Source: "GitHub Actions" (uma vez só).
 name: deploy-pages
 
@@ -15,32 +15,39 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read # o deploy-pages lista os artefatos do run
 
 # Um deploy por vez; um push novo cancela o anterior ainda na fila.
 concurrency:
   group: pages
   cancel-in-progress: true
 
+# DOIS jobs, como o workflow oficial do Pages: `empacotar` envia o artefato,
+# `publicar` o entrega depois. Com upload e deploy no MESMO job, o deploy
+# consultava a lista de artefatos logo após o envio — e a lista é
+# eventualmente consistente: voltava "Found 0 artifact(s)" com o artefato já
+# enviado. Separados, o artefato já está indexado quando o deploy começa (e
+# dá para reexecutar só o deploy, sem duplicar o artefato).
 jobs:
-  deploy:
+  empacotar:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    # Versões em Node 24. O par upload-pages-artifact/deploy-pages precisa
-    # andar JUNTO: o upload@v5 grava no serviço de artefatos novo
-    # (upload-artifact@v7), que só o deploy@v5 sabe ler. Com o upload@v3 +
-    # deploy@v4 (Node 20, descontinuado), o deploy passou a achar "0
-    # artefatos" mesmo com o artefato enviado.
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          # Sem build: a pasta docs/ É o site (mesma pasta que o modo
-          # "Deploy from a branch → /docs" usa — os dois modos funcionam).
-          # O v5 ignora arquivos ocultos (ex.: .nojekyll) — no deploy por
-          # Actions não há Jekyll, então não fazem falta.
+          # Sem build: a pasta docs/ É o site. O v5 ignora arquivos ocultos
+          # (ex.: .nojekyll) — no deploy por Actions não há Jekyll.
           path: docs
+
+  publicar:
+    needs: empacotar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # O par upload-pages-artifact@v5 / deploy-pages@v5 anda junto (mesmo
+      # serviço de artefatos, Node 24).
       - id: deployment
         uses: actions/deploy-pages@v5
