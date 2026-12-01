@@ -1008,6 +1008,7 @@ export function criarGaleria(canvas) {
   };
 
   const tmpCor = new THREE.Color();
+  const _dirSol = new THREE.Vector3();
   let acumSombra = 1; // força um recálculo de sombra logo no 1º quadro
 
   /** Aplica luzDaHora(date), interpolando suavemente o estado atual. */
@@ -1056,6 +1057,13 @@ export function criarGaleria(canvas) {
     andonMat.emissiveIntensity = atual.andonE;
     jardim.matLuz.emissiveIntensity = atual.andonE * 1.2; // as lanternas do jardim também
     jardim.cidade.noite((1 - dia) * (1 - dia)); // janelas e postes acendem
+    // a água reflete o mesmo céu e brilha com o mesmo sol
+    jardim.agua.luz({
+      corCeu: tmpCor.copy(ceu.material.uniforms.horizonte.value).lerp(ceu.material.uniforms.zenite.value, 0.35),
+      corSol: atual.corSol,
+      intSol: atual.intSol,
+      dirSol: _dirSol.copy(luz.sol.position).sub(luz.sol.target.position),
+    });
 
     // Recalcula a sombra ~4×/s (o sol mudou um tiquinho): imperceptível, mas
     // poupa o segundo render na maioria dos quadros.
@@ -1094,10 +1102,14 @@ export function criarGaleria(canvas) {
       }
     }
     renderer.shadowMap.needsUpdate = true;
+    jardim.agua.definirQualidade(nivel); // nível ≥ 2: o lago reflete só o céu
     redimensionar();
   }
 
   function render() {
+    // o lago reflete a cena (uma passada extra, em meia resolução) só quando
+    // o jardim está à vista
+    if (jardim.grupo.visible) jardim.agua.refletir(renderer, cena, camera);
     renderer.render(cena, camera);
   }
 
@@ -1118,7 +1130,10 @@ export function criarGaleria(canvas) {
   /** Anima a porta e decide se o jardim existe para a GPU: com a porta
    *  fechada e a câmera dentro, ele é invisível (o papel não deixa ver) e
    *  não custa nada. Chamado a cada quadro pela navegação. */
+  let relogio = 0; // tempo do jardim (vento, água)
   function animar(dt, reduz) {
+    relogio += reduz ? dt * 0.25 : dt; // movimento reduzido: brisa bem mansa
+    jardim.atualizar(relogio);
     if (portaAtual !== portaAlvo) {
       const passo = reduz ? 1 : dt * 1.25;
       portaAtual = portaAlvo > portaAtual ? Math.min(portaAlvo, portaAtual + passo) : Math.max(portaAlvo, portaAtual - passo);

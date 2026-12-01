@@ -19,6 +19,8 @@ import * as THREE from 'three';
 import { criarKaresansui, contornoIlha } from './karesansui.js';
 import { criarEnso } from './enso.js';
 import { criarCidade } from './cidade.js';
+import { criarArvores } from './arvores.js';
+import { criarAgua } from './agua.js';
 
 export const X_SHOJI = -3.0; // a parede de papel (a porta do jardim)
 export const X_ENGAWA = -4.35; // a borda externa da varanda
@@ -191,19 +193,56 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
   // --- o lago ---------------------------------------------------------------
   const formaAgua = new THREE.Shape();
   contornoLago(1.02).forEach((p, i) => (i ? formaAgua.lineTo(p.x, -p.z) : formaAgua.moveTo(p.x, -p.z)));
-  const agua = new THREE.Mesh(
-    new THREE.ShapeGeometry(formaAgua, 4),
-    new THREE.MeshStandardMaterial({ color: 0x2c4643, roughness: 0.1, metalness: 0.15 })
-  );
-  agua.rotation.x = -Math.PI / 2;
-  agua.position.y = CHAO - 0.12;
-  grupo.add(agua);
-  // pedras da margem escondem o corte do chão
+  // a água: espelho escuro com reflexo de verdade (ver agua.js)
+  const agua = criarAgua(new THREE.ShapeGeometry(formaAgua, 8));
+  agua.mesh.rotation.x = -Math.PI / 2;
+  agua.mesh.position.y = CHAO - 0.12;
+  grupo.add(agua.mesh);
+  // pedras da margem escondem o corte do chão: pedras de rio arredondadas
+  // (esfera deformada, sombreado liso), de tamanhos variados
+  const geoPedraRio = new THREE.IcosahedronGeometry(1, 2);
+  {
+    const pos = geoPedraRio.attributes.position;
+    const v = new THREE.Vector3();
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k);
+      v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 3.3 + 1) * Math.cos(v.z * 2.9) + 0.06 * Math.sin(v.y * 6 + v.x * 4));
+      if (v.y < -0.2) v.y = -0.2 + (v.y + 0.2) * 0.4; // base achatada
+      pos.setXYZ(k, v.x, v.y, v.z);
+    }
+    geoPedraRio.computeVertexNormals();
+  }
+  const matPedraRio = new THREE.MeshStandardMaterial({ color: 0x6f6c64, roughness: 0.9, metalness: 0 });
   const margem = contornoLago(1.03).map((p, i) => {
-    const r = 0.22 + 0.2 * ruido(i, 2);
-    return { x: p.x, y: CHAO - 0.02, z: p.z, sx: r * 1.3, sy: r * 0.7, sz: r, ry: ruido(i, 5) * 6, rx: ruido(i, 6) };
+    const r = 0.2 + 0.24 * ruido(i, 2);
+    return { x: p.x, y: CHAO - 0.04, z: p.z, sx: r * 1.3, sy: r * 0.6, sz: r, ry: ruido(i, 5) * 6, rx: (ruido(i, 6) - 0.5) * 0.4 };
   });
-  grupo.add(instanciar(new THREE.IcosahedronGeometry(1, 0), matRocha, margem));
+  grupo.add(instanciar(geoPedraRio, matPedraRio, margem));
+  // vitórias-régias: folhas redondas com o corte em V, boiando em grupinhos
+  {
+    const geoFolha = new THREE.CircleGeometry(1, 20, 0.35, Math.PI * 2 - 0.35);
+    geoFolha.rotateX(-Math.PI / 2);
+    const matFolha = new THREE.MeshStandardMaterial({ color: 0x3f5f2c, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    const folhas = [];
+    for (const [gx, gz, n] of [[-14.6, -2.6, 6], [-12.2, 2.9, 5], [-13.9, 3.4, 3]]) {
+      for (let k = 0; k < n; k++) {
+        const r = 0.13 + ruido(k + gx, 3) * 0.12;
+        folhas.push({
+          x: gx + (ruido(k, gz) - 0.5) * 1.1, y: CHAO - 0.11, z: gz + (ruido(gz, k) - 0.5) * 0.9,
+          sx: r, sy: 1, sz: r, ry: ruido(k, 7) * 6,
+        });
+      }
+    }
+    grupo.add(instanciar(geoFolha, matFolha, folhas));
+    // umas flores brancas (pétalas em cone aberto)
+    const geoFlor = new THREE.ConeGeometry(0.07, 0.06, 8, 1, true);
+    geoFlor.rotateX(Math.PI);
+    const matFlor = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6, side: THREE.DoubleSide });
+    grupo.add(instanciar(geoFlor, matFlor, [
+      { x: -14.4, y: CHAO - 0.07, z: -2.5, sx: 1, sy: 1, sz: 1 },
+      { x: -12.0, y: CHAO - 0.07, z: 3.1, sx: 0.8, sy: 0.8, sz: 0.8 },
+    ]));
+  }
 
   // --- a ponte arqueada (taiko-bashi), madeira natural ---------------------
   const N = 18;
@@ -407,29 +446,7 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
   pav.add(papel);
   grupo.add(pav);
 
-  // --- bambuzal atrás do pavilhão --------------------------------------------
-  const colmos = [];
-  const folhas = [];
-  for (let i = 0; i < 52; i++) {
-    const x = -12.6 + ruido(i, 1) * 6.4;
-    const z = 9.5 + ruido(i, 2) * 3.4;
-    const h = 4.5 + ruido(i, 3) * 2.8;
-    const r = 0.04 + ruido(i, 4) * 0.025;
-    colmos.push({ x, y: CHAO + h / 2, z, sx: r, sy: h, sz: r, rz: (ruido(i, 5) - 0.5) * 0.08 });
-    for (let k = 0; k < 3; k++) {
-      folhas.push({
-        x: x + (ruido(i, 10 + k) - 0.5) * 0.9, y: CHAO + h * (0.62 + 0.13 * k), z: z + (ruido(i, 20 + k) - 0.5) * 0.9,
-        sx: 0.45, sy: 0.16, sz: 0.3, ry: ruido(i, 30 + k) * 6,
-      });
-    }
-  }
-  grupo.add(instanciar(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshStandardMaterial({ color: 0x7d9a52, roughness: 0.8, metalness: 0 }), colmos));
-  grupo.add(instanciar(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x5c7a40, roughness: 1, metalness: 0, flatShading: true }), folhas));
-
   // --- árvores em volta (pinheiros e bordos) — moldura do jardim -------------
-  const troncos = [];
-  const copasPinho = [];
-  const copasBordo = [];
   const arvores = [];
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2;
@@ -439,24 +456,25 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
     if (x > -6.5) continue; // do lado da casa, deixa a vista aberta
     arvores.push({ x, z, pinho: ruido(i, 2) > 0.45, i });
   }
-  arvores.push({ x: -11.2, z: -3.6, pinho: true, i: 90 }, { x: -16.4, z: 3.9, pinho: false, i: 91 });
-  for (const t of arvores) {
-    const h = 2.2 + ruido(t.i, 3) * 1.4;
-    troncos.push({ x: t.x, y: CHAO + h / 2, z: t.z, sx: 0.17, sy: h, sz: 0.17 });
-    const n = t.pinho ? 3 : 4;
-    for (let k = 0; k < n; k++) {
-      const dest = t.pinho ? copasPinho : copasBordo;
-      const r = t.pinho ? 1.25 - k * 0.22 : 1.0;
-      dest.push({
-        x: t.x + (ruido(t.i, 40 + k) - 0.5) * 1.1, y: CHAO + h + (t.pinho ? k * 0.55 : k * 0.35), z: t.z + (ruido(t.i, 50 + k) - 0.5) * 1.1,
-        sx: r * 1.15, sy: t.pinho ? r * 0.5 : r * 0.85, sz: r, ry: ruido(t.i, 60 + k) * 6,
-      });
-    }
+  // um pinheiro debruçado sobre o lago e um bordo vermelho (o outono) na margem
+  arvores.push({ x: -11.2, z: -3.6, pinho: true, i: 90 }, { x: -16.4, z: 3.9, pinho: false, i: 91, vermelho: true });
+  // os modelos (pinheiro niwaki, bordo) e o vento estão em arvores.js
+  const arvoresJardim = criarArvores(arvores, () => CHAO);
+  grupo.add(arvoresJardim.grupo);
+
+  // --- bambuzal atrás do pavilhão (colmos com nós, tufos de folhas, vento) --
+  const colmos = [];
+  for (let i = 0; i < 60; i++) {
+    colmos.push({
+      x: -12.6 + ruido(i, 1) * 6.4,
+      z: 9.5 + ruido(i, 2) * 3.4,
+      h: 4.5 + ruido(i, 3) * 2.8,
+      r: 0.035 + ruido(i, 4) * 0.025,
+      ix: (ruido(i, 5) - 0.5) * 0.06,
+      iz: (ruido(i, 6) - 0.5) * 0.06,
+    });
   }
-  const geoCopa = new THREE.IcosahedronGeometry(1, 0);
-  grupo.add(instanciar(new THREE.CylinderGeometry(0.7, 1, 1, 6), new THREE.MeshStandardMaterial({ color: 0x55432f, roughness: 1, metalness: 0 }), troncos));
-  grupo.add(instanciar(geoCopa, new THREE.MeshStandardMaterial({ color: 0x3e5a3a, roughness: 1, metalness: 0, flatShading: true }), copasPinho));
-  grupo.add(instanciar(geoCopa, new THREE.MeshStandardMaterial({ color: 0x7f8c48, roughness: 1, metalness: 0, flatShading: true }), copasBordo));
+  arvoresJardim.bambuzal(colmos, CHAO);
 
   // --- as VAGAS: plataformas de pedra à espera das próximas técnicas -------
   for (const v of VAGAS) {
@@ -593,5 +611,12 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
   const cidade = criarCidade(LOTE, CHAO);
   grupo.add(cidade.grupo);
 
-  return { grupo, superficies, matLuz, alturaDoChao, restringir, cidade };
+  return {
+    grupo, superficies, matLuz, alturaDoChao, restringir, cidade, agua,
+    /** O relógio do jardim (vento nas árvores, ondinhas na água). */
+    atualizar(t) {
+      arvoresJardim.atualizar(t);
+      agua.atualizar(t);
+    },
+  };
 }

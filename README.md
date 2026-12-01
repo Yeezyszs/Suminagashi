@@ -274,6 +274,8 @@ js/
   karesansui.js# rastelar a areia (o canteiro é um canvas: textura + relevo)
   enso.js      # o círculo de um traço (pincel de cerdas, kasure)
   cidade.js    # o MUNDO EM VOLTA: muro tsuiji-bei, viela, postes, bairro, Tóquio
+  arvores.js   # pinheiro niwaki, bordo (momiji) e bambuzal, com vento no shader
+  agua.js      # o lago: reflexo planar, ondinhas, Fresnel e brilho do sol
   main.js      # orquestração, estados, guardar, estante, templo, loop
   vendor/three.module.js  # Three.js r160 vendorado (única dep; offline)
 ```

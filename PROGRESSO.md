@@ -356,8 +356,24 @@ coisas, para ir sendo preenchido.
       máquina de bebidas brilham — sem luz extra na cena.
 - [x] **Céu** em cúpula com degradê (horizonte = névoa; zênite azulado de dia)
       e **névoa** que abre ao abrir a porta (a sala mantém a sua bruma).
-- [ ] Próximo (gráfico/ambientação): árvores de verdade, água com reflexo,
-      grama, vento, pós-processamento (bloom/AO), detalhes de rua.
+- [x] **Árvores** (`arvores.js`): pinheiro japonês podado em nuvens (niwaki —
+      tronco em S inclinado, galhos quase horizontais, "nuvens" de agulhas na
+      ponta) e bordo (momiji — tronco curto, copa em guarda-chuva, um vermelho
+      de outono na margem do lago). Folhagem em cartões com textura recortada
+      e normais "esféricas" (a luz contorna a copa como volume); casca em
+      placas. 3 modelos por espécie, instanciados.
+- [x] **Bambuzal**: colmos com nós, levemente inclinados, tufos de folhas
+      finas em lança.
+- [x] **Vento** no shader: tudo balança com a altura (o bambu mais), com
+      rajadas e folhas tremulando; fase própria por árvore. Custo zero na CPU.
+- [x] **Água** (`agua.js`): reflexo planar de verdade (a cena desenhada de
+      uma câmera espelhada, em meia resolução, com plano de corte oblíquo),
+      ondinhas procedurais que distorcem o reflexo, Fresnel (de lado espelho,
+      de cima o verde-escuro do fundo) e o brilho do sol. Na qualidade
+      adaptativa baixa, reflete só o céu.
+- [x] Pedras de rio arredondadas na margem; vitórias-régias com flores brancas.
+- [ ] Próximo: grama/chão, pós-processamento (bloom/AO), luz e cor do mundo
+      todo, detalhes de rua, telhados e casa por fora.
 
 ---
 
