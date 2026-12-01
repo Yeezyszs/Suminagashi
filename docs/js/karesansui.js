@@ -23,8 +23,30 @@
 // canvas = +X do mundo; y do canvas = +Z do mundo.
 
 const PX_POR_M = 200; // 5 mm por pixel (o grão do cascalho)
-const DENTES = 5; // dentes do rastelo de madeira
-const ESPACO = 16; // px entre dentes (8 cm: sulcos largos e fundos)
+const ESPACO = 16; // px entre os sulcos do padrão inicial (8 cm)
+
+// As ferramentas do jardim seco. Os rastelos variam no número de dentes e no
+// espaço entre eles (sulcos finos e delicados ↔ ondas largas e fundas); a
+// ponta risca um sulco só (espirais, linhas soltas); o alisador é a tábua
+// que aplaina o cascalho; e a pedra põe (ou tira) uma pedra com sua ilha de
+// musgo — os anéis em volta são rastelados na hora, como fazem os monges.
+export const FERRAMENTAS = [
+  { id: 'rastelo', nome: 'rastelo', dentes: 5, espaco: 16, dica: 'rastele o cascalho.' },
+  { id: 'fino', nome: 'rastelo fino', dentes: 9, espaco: 9, dica: 'sulcos finos e delicados.' },
+  { id: 'largo', nome: 'rastelo largo', dentes: 3, espaco: 26, dica: 'ondas largas e fundas.' },
+  { id: 'ponta', nome: 'ponta', dentes: 1, espaco: 15, dica: 'um sulco só: desenhe linhas e espirais.' },
+  { id: 'alisador', nome: 'alisador', dentes: 0, meia: 46, dica: 'aplaine o cascalho.' },
+  { id: 'pedra', nome: 'pedra', dica: 'toque para pôr uma pedra; toque nela para tirar.' },
+];
+const MAX_PEDRAS = 12; // pedras que o jardineiro pode acrescentar
+const TAM_PEDRAS = [0.3, 0.22, 0.16]; // m: grande, média, pequena (alterna)
+const NIVEL_LISO = 0.55; // altura do cascalho aplainado
+
+/** Contorno irregular de uma ilha de musgo: raio (m) por ângulo. O jardim 3D
+ *  usa a MESMA função para o musgo — os anéis abraçam a ilha de verdade. */
+export function contornoIlha(r, semente) {
+  return (a) => r * (1 + 0.13 * Math.sin(2 * a + semente * 6) + 0.07 * Math.sin(3 * a + semente * 3));
+}
 const CORDAO = 18; // px: comprimento do cordão que puxa o rastelo
 const PASSO = 2; // px: o rastelo avança em passinhos (sem falhas nas curvas)
 const BORDA_RASTELO = 7; // px: transição do monte empurrado p/ o cascalho antigo
@@ -65,12 +87,19 @@ export function criarKaresansui(largM, profM, pedras) {
   const altura = new Float32Array(W * H); // o relevo (0 = vale, 1 = crista)
 
   // ilhas em pixels; raio do contorno por ângulo (o musgo não é um círculo)
-  const ilhas = pedras.map((p) => ({
+  const ilhaPx = (p, extra) => ({
     x: (p.x / largM + 0.5) * W,
     y: (p.z / profM + 0.5) * H,
     raio: (a) => (p.ilha ? p.ilha(a) : p.r) * PX_POR_M,
     max: p.r * 1.35 * PX_POR_M,
-  }));
+    ...extra,
+  });
+  const ilhas = pedras.map((p) => ilhaPx(p));
+  // as pedras que o jardineiro pôs: { x, z, r, s } em metros (relativo ao
+  // centro) — é isso que se salva e o que o jardim 3D desenha
+  let pedrasPostas = [];
+  let proximoTam = 0;
+  let aoMudarPedras = null;
 
   // --- o grão do cascalho: cor e micro-relevo fixos por pixel -------------
   // granito claro com pintas escuras (mica/hornblenda) e brilhos (quartzo)
@@ -158,6 +187,12 @@ export function criarKaresansui(largM, profM, pedras) {
   /** O padrão clássico: sulcos que seguem a borda, anéis em volta das ilhas
    *  e, no resto, o "mar" de linhas retas no comprimento do canteiro. */
   function alisar() {
+    // "alisar" devolve o jardim ao padrão do templo: sem as pedras postas
+    if (pedrasPostas.length) {
+      pedrasPostas = [];
+      ilhas.length = pedras.length;
+      if (aoMudarPedras) aoMudarPedras(pedrasPostas);
+    }
     const faixa = (FAIXA_BORDA + 0.5) * ESPACO;
     const zonaAnel = (ANEIS + 0.5) * ESPACO;
     for (let y = 0; y < H; y++) {
@@ -176,8 +211,15 @@ export function criarKaresansui(largM, profM, pedras) {
   }
 
   // --- o rastelo ------------------------------------------------------------
-  const MEIA = ((DENTES - 1) / 2 + 0.5) * ESPACO; // meia largura útil
-  const ALCANCE = MEIA + BORDA_RASTELO;
+  let fer = FERRAMENTAS[0]; // a ferramenta na mão
+  let MEIA = 0; // meia largura útil da ferramenta
+  let ALCANCE = 0;
+  function escolher(id) {
+    fer = FERRAMENTAS.find((f) => f.id === id) || FERRAMENTAS[0];
+    MEIA = fer.dentes ? ((fer.dentes - 1) / 2 + 0.5) * fer.espaco : fer.meia || 0;
+    ALCANCE = MEIA + BORDA_RASTELO;
+  }
+  escolher('rastelo');
   let rastelo = null; // posição do rastelo (puxado pelo cordão)
   let dirAnt = null; // direção do passo anterior (para fechar as curvas)
 
@@ -216,7 +258,14 @@ export function criarKaresansui(largM, profM, pedras) {
         if (a > ALCANCE) continue;
         const i = y * W + x;
         if (distIlha(x, y) < 2) continue; // o rastelo contorna o musgo
-        const u = lateral / ESPACO + (DENTES - 1) / 2;
+        if (!fer.dentes) {
+          // alisador: a tábua deixa o cascalho plano (com o leve arrasto do
+          // grão no sentido do movimento) e se funde nas bordas
+          const t = suave((a - MEIA) / BORDA_RASTELO);
+          altura[i] = NIVEL_LISO + (altura[i] - NIVEL_LISO) * t;
+          continue;
+        }
+        const u = lateral / fer.espaco + (fer.dentes - 1) / 2;
         if (a <= MEIA) altura[i] = perfil(u);
         else {
           // fora dos dentes: o cascalho empurrado forma um monte que se
@@ -231,8 +280,84 @@ export function criarKaresansui(largM, profM, pedras) {
   }
 
   function comecar(x, y) {
+    if (fer.id === 'pedra') return tocarPedra(x, y);
     rastelo = { x, y };
     dirAnt = null;
+  }
+
+  // --- pôr / tirar pedras ----------------------------------------------------
+  const paraM = (x, y) => ({ x: (x / W - 0.5) * largM, z: (y / H - 0.5) * profM });
+
+  function tocarPedra(x, y) {
+    // tocou numa pedra posta? tira — e onde ela estava o cascalho fica liso
+    const k = ilhas.findIndex((c, i) => i >= pedras.length && Math.hypot(x - c.x, y - c.y) < c.max);
+    if (k >= 0) {
+      const c = ilhas[k];
+      ilhas.splice(k, 1);
+      pedrasPostas.splice(k - pedras.length, 1);
+      const R = c.max + (ANEIS + 0.5) * ESPACO;
+      aplainar(c.x, c.y, R);
+      if (aoMudarPedras) aoMudarPedras(pedrasPostas);
+      return;
+    }
+    if (pedrasPostas.length >= MAX_PEDRAS) return;
+    const r = TAM_PEDRAS[proximoTam % TAM_PEDRAS.length];
+    const rPx = r * 1.35 * PX_POR_M;
+    // não cabe colada na borda nem em cima de outra ilha
+    const folga = rPx * 0.85;
+    if (x < folga || y < folga || x > W - folga || y > H - folga) return;
+    if (distIlha(x, y) < rPx * 0.75) return; // perto pode: os anéis se encontram
+    proximoTam++;
+    const m = paraM(x, y);
+    const nova = { x: +m.x.toFixed(3), z: +m.z.toFixed(3), r, s: +(Math.random() * 10).toFixed(2) };
+    pedrasPostas.push(nova);
+    ilhas.push(ilhaPx({ ...nova, ilha: contornoIlha(r, nova.s) }));
+    rastelarAneis(ilhas[ilhas.length - 1]);
+    if (aoMudarPedras) aoMudarPedras(pedrasPostas);
+  }
+
+  /** Os anéis em volta de uma ilha nova (o resto do desenho fica). */
+  function rastelarAneis(c) {
+    const zona = (ANEIS + 0.5) * ESPACO;
+    const R = c.max + zona + BORDA_RASTELO;
+    const x0 = Math.max(0, Math.floor(c.x - R));
+    const x1 = Math.min(W - 1, Math.ceil(c.x + R));
+    const y0 = Math.max(0, Math.floor(c.y - R));
+    const y1 = Math.min(H - 1, Math.ceil(c.y + R));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - c.x;
+        const dy = y - c.y;
+        const dEsta = Math.hypot(dx, dy) - c.raio(Math.atan2(dy, dx));
+        // só onde ESTA ilha é a mais próxima (anéis vizinhos não se cortam)
+        if (distIlha(x, y) < dEsta - 0.01) continue;
+        const d = dEsta - ESPACO * 0.5;
+        const i = y * W + x;
+        if (d < 0) altura[i] = 1;
+        else if (d < zona) altura[i] = perfil(d / ESPACO);
+        else if (d < zona + BORDA_RASTELO) altura[i] = 1 + (altura[i] - 1) * suave((d - zona) / BORDA_RASTELO);
+      }
+    }
+    marcarSujo(x0, y0, x1, y1);
+    iluminar();
+  }
+
+  /** Aplaina um círculo (onde estava uma pedra tirada). */
+  function aplainar(cx, cy, R) {
+    const x0 = Math.max(0, Math.floor(cx - R - BORDA_RASTELO));
+    const x1 = Math.min(W - 1, Math.ceil(cx + R + BORDA_RASTELO));
+    const y0 = Math.max(0, Math.floor(cy - R - BORDA_RASTELO));
+    const y1 = Math.min(H - 1, Math.ceil(cy + R + BORDA_RASTELO));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (distIlha(x, y) < 2) continue;
+        const t = suave((Math.hypot(x - cx, y - cy) - R) / BORDA_RASTELO);
+        const i = y * W + x;
+        altura[i] = NIVEL_LISO + (altura[i] - NIVEL_LISO) * t;
+      }
+    }
+    marcarSujo(x0, y0, x1, y1);
+    iluminar();
   }
 
   function mover(x, y) {
@@ -276,10 +401,25 @@ export function criarKaresansui(largM, profM, pedras) {
       im.data[i * 4 + 3] = 255;
     }
     cg.putImageData(im, 0, 0);
-    return c.toDataURL('image/png');
+    // o relevo (imagem) + as pedras postas (lista), num só texto
+    return JSON.stringify({ v: 2, relevo: c.toDataURL('image/png'), pedras: pedrasPostas });
   }
 
-  function carregar(dataUrl) {
+  function carregar(salvo) {
+    let dataUrl = salvo;
+    if (salvo && salvo.startsWith('{')) {
+      try {
+        const o = JSON.parse(salvo);
+        dataUrl = o.relevo;
+        pedrasPostas = (o.pedras || []).slice(0, MAX_PEDRAS);
+        ilhas.length = pedras.length;
+        for (const p of pedrasPostas) ilhas.push(ilhaPx({ ...p, ilha: contornoIlha(p.r, p.s) }));
+        proximoTam = pedrasPostas.length;
+        if (aoMudarPedras) aoMudarPedras(pedrasPostas);
+      } catch {
+        return Promise.resolve(false);
+      }
+    }
     // salvos antigos (a imagem pintada, em JPEG) não são relevo: ignora
     if (!dataUrl || !dataUrl.startsWith('data:image/png')) return Promise.resolve(false);
     return new Promise((ok) => {
@@ -303,5 +443,26 @@ export function criarKaresansui(largM, profM, pedras) {
   }
 
   alisar();
-  return { canvas, comecar, mover, terminar, refazer: alisar, carregar, exportar };
+  return {
+    canvas,
+    comecar,
+    mover,
+    terminar,
+    refazer: alisar,
+    carregar,
+    exportar,
+    ferramentas: FERRAMENTAS,
+    get ferramenta() {
+      return fer.id;
+    },
+    set ferramenta(id) {
+      escolher(id);
+    },
+    /** O jardim 3D se inscreve aqui para desenhar as pedras postas. */
+    set aoMudarPedras(f) {
+      aoMudarPedras = f;
+      if (f) f(pedrasPostas);
+    },
+    pedrasPostas: () => pedrasPostas,
+  };
 }

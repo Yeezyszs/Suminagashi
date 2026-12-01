@@ -309,6 +309,16 @@ coisas, para ir sendo preenchido.
       diferentes — o fim do círculo se abre em fios (o *kasure*). "nova folha"
       recomeça. Pincel puxado por cordão; cerdas opacas em modo "darken"
       (sem escadinha nas emendas); pouso macio e, ao soltar, a ponta afina.
+- [x] **Ferramentas do karesansui** (coluna à esquerda; no celular, fileira):
+      rastelo (5 dentes, 8 cm), rastelo fino (9, 4,5 cm), rastelo largo (3,
+      13 cm), ponta (um sulco: espirais, linhas soltas), alisador (aplaina) e
+      pedra (põe até 12 pedras com ilha de musgo, em 3 tamanhos alternados,
+      com os anéis rastelados na hora; tocar na pedra tira e aplaina o lugar).
+      Salvo: relevo + lista das pedras. "recomeçar" volta ao padrão do templo.
+- [x] **Olhar pelas bordas** (mouse): o cursor perto da borda gira a vista
+      (esquerda/direita) ou inclina (em cima/embaixo), mais rápido quanto
+      mais fundo; o cursor indica a direção. Para sobre botões e com o botão
+      do mouse apertado.
 - [x] **WASD** no computador (setas também; Shift = devagar): anda na direção
       do olhar com aceleração macia, desliza nas paredes e nos móveis, só
       atravessa o shoji pelo vão da porta aberta, desce da varanda para o

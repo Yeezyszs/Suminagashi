@@ -130,12 +130,15 @@
     </div>
     <p id="galeria-vazia" hidden>guarde uma pintura para o templo nascer.</p>
     <!-- No computador: como andar (some ao primeiro passo). -->
-    <p id="dica-teclas" hidden>W A S D para andar · arraste para olhar</p>
+    <p id="dica-teclas" hidden>W A S D para andar · leve o mouse às bordas para olhar</p>
     <!-- Atividade do jardim (karesansui, ensō): a câmera desce sobre a areia
          ou o papel e o gesto pinta nele. Aqui só o nome, a dica e as ações. -->
     <div id="atividade-ui" hidden>
       <p id="atividade-titulo"><span id="atividade-kanji" lang="ja"></span><span id="atividade-nome"></span></p>
       <p id="atividade-dica"></p>
+      <!-- As ferramentas da técnica (no karesansui: rastelos, ponta,
+           alisador, pedra). Montadas pelo main.js a partir do motor. -->
+      <div id="atividade-ferramentas" role="toolbar" aria-label="ferramentas" hidden></div>
       <div id="atividade-acoes">
         <button id="atividade-refazer"></button>
         <button id="atividade-sair">voltar</button>

@@ -1076,3 +1076,61 @@ body.modo-ukiyoe {
 #dica-teclas[hidden] {
   display: none;
 }
+
+/* As ferramentas da técnica: uma coluna discreta à esquerda (o meio da tela
+   é onde se rastela). A escolhida fica acesa. */
+#atividade-ferramentas {
+  position: fixed;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  pointer-events: auto;
+}
+#atividade-ferramentas[hidden] {
+  display: none;
+}
+#atividade-ferramentas button {
+  border: 1px solid rgba(242, 236, 221, 0.3);
+  border-radius: 999px;
+  padding: 0.4rem 0.95rem;
+  background: rgba(28, 28, 28, 0.45);
+  color: #f2ecdd;
+  font-family: system-ui, sans-serif;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0.72;
+  transition: opacity 0.25s ease, background 0.25s ease;
+}
+#atividade-ferramentas button:hover,
+#atividade-ferramentas button:focus-visible {
+  opacity: 1;
+  outline: 2px solid #f2ecdd;
+  outline-offset: 2px;
+}
+#atividade-ferramentas button[aria-pressed="true"] {
+  opacity: 1;
+  background: rgba(242, 236, 221, 0.88);
+  color: #1c1c1c;
+}
+@media (max-width: 600px) {
+  /* no celular: uma fileira rolável logo acima das ações */
+  #atividade-ferramentas {
+    top: auto;
+    bottom: 4.4rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    transform: none;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  #atividade-ferramentas button {
+    flex: none;
+  }
+}

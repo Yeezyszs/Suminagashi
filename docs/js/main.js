@@ -1273,7 +1273,36 @@ function atualizarAtividadeUI() {
   atividadeNome.textContent = sup.nome;
   atividadeDica.textContent = sup.dica;
   botaoRefazerAtividade.textContent = sup.rotuloRefazer;
+  montarFerramentas(sup);
   atividadeUI.hidden = false;
+}
+
+/** A barra de ferramentas da técnica (se o motor tiver ferramentas). */
+const atividadeFerramentas = document.getElementById('atividade-ferramentas');
+function montarFerramentas(sup) {
+  const lista = sup.motor.ferramentas;
+  atividadeFerramentas.replaceChildren();
+  atividadeFerramentas.hidden = !lista;
+  if (!lista) return;
+  const marcar = () => {
+    for (const b of atividadeFerramentas.children) {
+      b.setAttribute('aria-pressed', String(b.dataset.id === sup.motor.ferramenta));
+    }
+    const f = lista.find((x) => x.id === sup.motor.ferramenta);
+    atividadeDica.textContent = (f && f.dica) || sup.dica;
+  };
+  for (const f of lista) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.id = f.id;
+    b.textContent = f.nome;
+    b.addEventListener('click', () => {
+      sup.motor.ferramenta = f.id;
+      marcar();
+    });
+    atividadeFerramentas.append(b);
+  }
+  marcar();
 }
 const focoAcoes = document.getElementById('foco-acoes');
 const botaoBaixarFoco = document.getElementById('foco-baixar');

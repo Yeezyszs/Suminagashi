@@ -1161,6 +1161,10 @@ const OBSTACULOS_SALA = [
   [-2.15, -1.7, 0.5],
   [-0.9, 0.7, 0.75],
 ];
+const ZONA_BORDA_X = 0.13; // fração da largura, de cada lado, que gira a vista
+const ZONA_BORDA_Y = 0.1; // fração da altura (em cima/embaixo) que inclina
+const VEL_BORDA_YAW = 1.5; // rad/s no fundo da borda
+const VEL_BORDA_PITCH = 0.7; // rad/s
 const VEL_TECLADO = 1.7; // m/s: andar com WASD (passo calmo)
 const VEL_PORTA = 2.2; // m/s nos trechos intermediários da rota (sem frear)
 const DUR_ATIVIDADE = 1.1; // s: descida da câmera até a superfície (e volta)
@@ -1234,6 +1238,36 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     const c = atividade.sup.motor.canvas;
     return { x: h.uv.x * c.width, y: (1 - h.uv.y) * c.height };
   }
+
+  // --- OLHAR PELAS BORDAS (mouse) -------------------------------------------
+  // No computador, levar o cursor até a borda da tela gira a vista para
+  // aquele lado — quanto mais fundo na borda, mais rápido (entrada suave).
+  // Em cima/embaixo inclina o olhar. Some ao sair do canvas (ex.: ao passar
+  // sobre um botão) ou com o botão do mouse apertado (aí é o arrasto).
+  const borda = { x: 0, y: 0 };
+  const intensidade = (n, zona) => {
+    const t = (Math.abs(n) - (1 - 2 * zona)) / (2 * zona);
+    return t <= 0 ? 0 : Math.sign(n) * Math.min(1, t) * Math.min(1, t);
+  };
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    if (e.buttons) {
+      borda.x = borda.y = 0;
+      return;
+    }
+    const r = canvas.getBoundingClientRect();
+    borda.x = intensidade(((e.clientX - r.left) / r.width) * 2 - 1, ZONA_BORDA_X);
+    borda.y = intensidade(((e.clientY - r.top) / r.height) * 2 - 1, ZONA_BORDA_Y);
+    const lado = borda.x < 0 ? 'w-resize' : borda.x > 0 ? 'e-resize' : '';
+    const alto = borda.y < 0 ? 'n-resize' : borda.y > 0 ? 's-resize' : '';
+    canvas.style.cursor = focado || atividade ? '' : lado || alto;
+  });
+  const zerarBorda = () => {
+    borda.x = borda.y = 0;
+    canvas.style.cursor = '';
+  };
+  canvas.addEventListener('pointerleave', zerarBorda);
+  window.addEventListener('blur', zerarBorda);
 
   canvas.addEventListener('pointerdown', (e) => {
     ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1638,6 +1672,11 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
       camera.position.lerp(_v, k);
       camera.lookAt(focoCentro.x, camera.position.y, focoCentro.z);
       return;
+    }
+    // as bordas da tela giram/inclinam o alvo do olhar
+    if (borda.x || borda.y) {
+      yawAlvo += borda.x * VEL_BORDA_YAW * dt;
+      pitchAlvo = trava(pitchAlvo - borda.y * VEL_BORDA_PITCH * dt, -PITCH_LIMITE, PITCH_LIMITE);
     }
     // Olhar: a vista persegue o alvo com amortecimento (buttery, sem trepidar).
     const kOlhar = reduzMovimento ? 1 : amort(VEL_OLHAR, dt);

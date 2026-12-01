@@ -207,7 +207,8 @@ A aba da estante abre **O Templo**: uma galeria 3D em primeira pessoa (um
 cômodo de tatami com shoji, tokonoma e mobília) onde as obras ficam
 **penduradas como kakemono**. A luz muda com a **hora real** (luar de
 madrugada → âmbar de entardecer). No computador, **W A S D** (ou as setas)
-anda e arrastar olha (Shift anda devagar); no celular, tocar = caminhar;
+anda e **levar o mouse às bordas da tela** vira o olhar (arrastar também; Shift
+anda devagar); no celular, tocar = caminhar e arrastar = olhar;
 **clicar numa obra** aproxima até quase tela cheia, com zoom. É a única parte
 do projeto que usa uma dependência — **Three.js**, *vendorado* localmente e
 carregado só ao abrir o templo (o ateliê segue vanilla, e tudo abre offline).
@@ -229,7 +230,10 @@ noite. Cada lugar do jardim é uma **técnica de arte**, com o seu próprio gest
   ele; arrastar é o rastelo de madeira, que cava sulcos fundos no cascalho
   (o canteiro é um mapa de relevo iluminado pela luz rasante da manhã). O
   padrão inicial é o dos templos: linhas retas no "mar", anéis em volta das
-  ilhas de musgo e sulcos que seguem a borda.
+  ilhas de musgo e sulcos que seguem a borda. As **ferramentas**: rastelo,
+  rastelo fino, rastelo largo, ponta (um sulco só), alisador e **pedra** —
+  toque para pôr uma pedra com sua ilha de musgo (os anéis em volta são
+  rastelados na hora), toque nela para tirar.
 - **ensō** (円相, o círculo zen) — no pavilhão, um único traço de pincel por
   folha; a tinta acaba no caminho, o fim do círculo se abre em fios e, ao
   soltar, o pincel ainda desliza e a ponta afina.

@@ -16,7 +16,7 @@
 // estende para −X. O chão do jardim fica 40 cm abaixo do assoalho da casa.
 
 import * as THREE from 'three';
-import { criarKaresansui } from './karesansui.js';
+import { criarKaresansui, contornoIlha } from './karesansui.js';
 import { criarEnso } from './enso.js';
 
 export const X_SHOJI = -3.0; // a parede de papel (a porta do jardim)
@@ -303,9 +303,13 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
     return new THREE.Mesh(geo, matPedraKare);
   }
   const matMusgo = new THREE.MeshStandardMaterial({ color: 0x4f6234, roughness: 1, metalness: 0 });
-  rochasKare.forEach((p, i) => {
-    const cx = KARE.cx + p.x;
-    const cz = KARE.cz + p.z;
+
+  /** Uma ilha de musgo com a sua pedra (e companheiras), num grupo marcado
+   *  como parte do karesansui (tocar nela entra na atividade). */
+  function montarIlha(p, semente) {
+    const g = new THREE.Group();
+    g.position.set(KARE.cx + p.x, 0, KARE.cz + p.z);
+    g.userData.superficie = 'karesansui';
     // a ilha de musgo, levemente abaulada, com o contorno irregular
     const forma = new THREE.Shape();
     for (let k = 0; k <= 40; k++) {
@@ -316,26 +320,40 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
       else forma.lineTo(Math.cos(a) * r, -Math.sin(a) * r);
     }
     const musgo = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(forma, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.05, bevelSegments: 3, curveSegments: 40 }),
+      new THREE.ExtrudeGeometry(forma, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.025, bevelSize: Math.min(0.05, p.r * 0.2), bevelSegments: 3, curveSegments: 40 }),
       matMusgo
     );
     musgo.rotation.x = -Math.PI / 2;
-    musgo.position.set(cx, CHAO + 0.03, cz);
-    musgo.userData.superficie = 'karesansui'; // pedras e musgo fazem parte do jardim seco
-    grupo.add(musgo);
-    const rocha = rochaNatural(p.r * 0.72, p.alt, i * 1.7 + 0.4);
-    rocha.rotation.y = ruido(i, 2) * 6;
-    rocha.position.set(cx, CHAO + 0.04, cz);
-    rocha.userData.superficie = 'karesansui';
-    grupo.add(rocha);
-    for (const [ox, oz, rr] of p.comp) {
-      const c = rochaNatural(rr, rr * 0.8, i * 3.1 + ox * 10);
-      c.rotation.y = ruido(i, 5) * 6;
-      c.position.set(cx + ox, CHAO + 0.05, cz + oz);
-      c.userData.superficie = 'karesansui';
-      grupo.add(c);
+    musgo.position.y = CHAO + 0.03;
+    g.add(musgo);
+    const rocha = rochaNatural(p.r * 0.72, p.alt, semente * 1.7 + 0.4);
+    rocha.rotation.y = semente * 2.3;
+    rocha.position.y = CHAO + 0.04;
+    g.add(rocha);
+    for (const [ox, oz, rr] of p.comp || []) {
+      const c = rochaNatural(rr, rr * 0.8, semente * 3.1 + ox * 10);
+      c.rotation.y = semente * 1.3;
+      c.position.set(ox, CHAO + 0.05, oz);
+      g.add(c);
     }
-  });
+    return g;
+  }
+  rochasKare.forEach((p, i) => grupo.add(montarIlha(p, i)));
+
+  // As pedras que o jardineiro põe com a ferramenta "pedra": o motor avisa a
+  // lista e o grupo é remontado (as geometrias velhas são liberadas).
+  const grupoPostas = new THREE.Group();
+  grupo.add(grupoPostas);
+  motorKare.aoMudarPedras = (lista) => {
+    for (const g of [...grupoPostas.children]) {
+      g.traverse((o) => o.geometry && o.geometry.dispose());
+      grupoPostas.remove(g);
+    }
+    for (const p of lista) {
+      const ilha = montarIlha({ ...p, alt: p.r * 1.05, ilha: contornoIlha(p.r, p.s) }, p.s);
+      grupoPostas.add(ilha);
+    }
+  };
 
   // --- ENSŌ: o pavilhão (azumaya) com a mesa e o papel ----------------------
   const pav = new THREE.Group();
@@ -541,8 +559,8 @@ export function criarJardim({ matMadeira, matMadeiraEsc }) {
       id: 'karesansui',
       titulo: '枯山水',
       nome: 'karesansui',
-      dica: 'rastele a areia.',
-      rotuloRefazer: 'alisar',
+      dica: 'rastele o cascalho.',
+      rotuloRefazer: 'recomeçar',
       mesh: areia,
       motor: motorKare,
       textura: texKare,
