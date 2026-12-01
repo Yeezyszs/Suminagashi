@@ -966,3 +966,90 @@ body.modo-ukiyoe {
 #aviso-metricas[hidden] {
   display: none;
 }
+
+/* ---------------------------------------------- jardim: atividade (karesansui/ensō) */
+
+/* Quando a câmera desce sobre a areia ou o papel: o nome da técnica em
+   cima (kanji + nome), a dica discreta, e as ações embaixo. O meio da tela
+   fica livre — é onde se pinta. */
+#atividade-ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 72;
+}
+
+#atividade-ui[hidden] {
+  display: none;
+}
+
+#atividade-titulo {
+  position: fixed;
+  top: 1.1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  color: #f4eee0;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+#atividade-kanji {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Songti SC", serif;
+  font-size: 1.6rem;
+  letter-spacing: 0.2em;
+}
+
+#atividade-nome {
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.18em;
+  opacity: 0.8;
+}
+
+#atividade-dica {
+  position: fixed;
+  top: 3.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+  font-size: 0.9rem;
+  letter-spacing: 0.06em;
+  color: #f4eee0;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+#atividade-acoes {
+  position: fixed;
+  bottom: 1.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 0.6rem;
+  pointer-events: auto;
+}
+
+#atividade-acoes button {
+  border: 1px solid rgba(242, 236, 221, 0.35);
+  border-radius: 999px;
+  padding: 0.45rem 1.1rem;
+  background: rgba(28, 28, 28, 0.45);
+  color: #f2ecdd;
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+#atividade-acoes button:hover,
+#atividade-acoes button:focus-visible {
+  background: rgba(40, 40, 40, 0.65);
+  outline: 2px solid #f2ecdd;
+  outline-offset: 2px;
+}

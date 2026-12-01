@@ -13,6 +13,7 @@
 // macias, materiais foscos e críveis, e vazio (ma 間) generoso.
 
 import * as THREE from 'three';
+import { criarJardim, X_SHOJI } from './jardim.js';
 
 // ---------------------------------------------------------------------------
 // Constantes de calibração (ajustar no tato, com screenshots)
@@ -246,7 +247,10 @@ function criarCena(renderer) {
   });
   matTeto.map.repeat.set(7, 1);
   matTeto.map.wrapS = matTeto.map.wrapT = THREE.RepeatWrapping;
-  const matParede = new THREE.MeshStandardMaterial({ map: texturaParede(), roughness: 1, metalness: 0 });
+  // DoubleSide: com a porta do jardim, a casa também é vista DE FORA.
+  const matParede = new THREE.MeshStandardMaterial({
+    map: texturaParede(), roughness: 1, metalness: 0, side: THREE.DoubleSide,
+  });
   matParede.map.repeat.set(3, 1.5); // o mosqueado de argila repete fino na parede
   const matShoji = new THREE.MeshStandardMaterial({
     map: texturaShoji(),
@@ -254,6 +258,7 @@ function criarCena(renderer) {
     emissiveIntensity: 0.72, // brilha como papel iluminado por trás
     roughness: 1,
     metalness: 0,
+    side: THREE.DoubleSide, // o papel brilha dos dois lados (da varanda também)
   });
 
   // --- chão (tatami) ------------------------------------------------------
@@ -276,8 +281,22 @@ function criarCena(renderer) {
   direita.receiveShadow = true;
   cena.add(direita);
 
-  // Esquerda (-X): SHOJI — a parede de papel por onde o sol entra.
-  cena.add(criarParedeShoji(matShoji, matMadeira));
+  // Frente (+Z): reboco — fecha a sala (antes era aberta; agora a casa
+  // também é vista de fora, do jardim).
+  const frente = new THREE.Mesh(new THREE.PlaneGeometry(LARGURA, ALTURA), matParede);
+  frente.rotation.y = Math.PI;
+  frente.position.set(0, ALTURA / 2, PROFUND / 2);
+  frente.receiveShadow = true;
+  cena.add(frente);
+
+  // Esquerda (-X): SHOJI — a parede de papel por onde o sol entra. É também a
+  // PORTA DO JARDIM: os painéis do meio deslizam.
+  const shoji = criarParedeShoji(matShoji, matMadeira);
+  cena.add(shoji.grupo);
+
+  // O jardim (lá fora): lago, ponte, caminho, karesansui, pavilhão do ensō...
+  const jardim = criarJardim({ matMadeira, matMadeiraEsc });
+  cena.add(jardim.grupo);
 
   // --- vigas (estrutura): rodapé/rodateto de madeira ---------------------
   cena.add(criarVigas(matMadeira));
@@ -303,7 +322,11 @@ function criarCena(renderer) {
   // Devolve a cena + os materiais que a Fase 4 reusa (shoji p/ a luz por
   // hora; madeiras p/ as molduras dos kakemono) + o andon (luz/papel) que a
   // luz por hora modula.
-  return { cena, matShoji, matMadeira, matMadeiraEsc, andonLuz: andon.luz, andonMat: andon.mat };
+  return {
+    cena, matShoji, matMadeira, matMadeiraEsc,
+    andonLuz: andon.luz, andonMat: andon.mat,
+    paineis: shoji.paineis, jardim,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -390,41 +413,84 @@ function criarKakemono(textura, matMadeira, matMadeiraEsc, destaque) {
   return grupo;
 }
 
-/** Parede shoji: painel de papel brilhante + treliça de madeira (mortantes)
- *  por cima — são as ripas que projetam a sombra reticulada no tatami. */
+/** Parede shoji = a PORTA DO JARDIM. Quatro painéis de papel em trilhos (como
+ *  numa casa de verdade): os dois do meio correm por trás dos das pontas e
+ *  abrem uma passagem de 2,5 m. Acima da viga kamoi (altura de porta), uma
+ *  faixa fixa de papel vai até o teto. A treliça (kumiko) de cada painel
+ *  CASTA sombra — é a grade de luz no tatami, a assinatura da sala.
+ *  Devolve { grupo, paineis } — cada painel sabe onde fica fechado/aberto. */
+const ALTURA_PORTA = 2.1;
+const LARG_PAINEL = PROFUND / 4;
+
+function criarPainelShoji(matShoji, matMadeira) {
+  // construído no plano local XY (x = largura, y = altura), papel virado
+  // para +Z; o grupo é girado para o papel olhar para dentro da sala
+  const g = new THREE.Group();
+  const papel = new THREE.Mesh(new THREE.PlaneGeometry(LARG_PAINEL, ALTURA_PORTA), matShoji);
+  papel.position.y = ALTURA_PORTA / 2;
+  g.add(papel);
+  const ripa = (w, h, x, y, grossa) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, grossa ? 0.04 : 0.025), matMadeira);
+    m.position.set(x, y, 0.015);
+    m.castShadow = true;
+    g.add(m);
+  };
+  const meia = LARG_PAINEL / 2;
+  ripa(0.045, ALTURA_PORTA, -meia + 0.022, ALTURA_PORTA / 2, true); // montantes
+  ripa(0.045, ALTURA_PORTA, meia - 0.022, ALTURA_PORTA / 2, true);
+  ripa(LARG_PAINEL, 0.05, 0, 0.025, true); // travessas de baixo e de cima
+  ripa(LARG_PAINEL, 0.045, 0, ALTURA_PORTA - 0.022, true);
+  for (const x of [-meia / 3, meia / 3]) ripa(0.022, ALTURA_PORTA, x, ALTURA_PORTA / 2); // kumiko
+  for (let j = 1; j <= 4; j++) ripa(LARG_PAINEL, 0.022, 0, (ALTURA_PORTA * j) / 5);
+  g.userData.porta = true; // tocar num painel abre/fecha a porta
+  return g;
+}
+
 function criarParedeShoji(matShoji, matMadeira) {
   const grupo = new THREE.Group();
-  grupo.position.set(-LARGURA / 2, 0, 0);
-  grupo.rotation.y = Math.PI / 2;
+  const x0 = -LARGURA / 2;
 
-  // painel de papel (emissivo)
-  const papel = new THREE.Mesh(new THREE.PlaneGeometry(PROFUND, ALTURA), matShoji);
-  papel.position.set(0, ALTURA / 2, 0);
-  grupo.add(papel);
+  // os 4 painéis: pontas no trilho de FORA, os do meio no de DENTRO (para
+  // poderem correr por trás das pontas sem se atravessar)
+  const zs = [-1.5, -0.5, 0.5, 1.5].map((k) => k * LARG_PAINEL);
+  const paineis = zs.map((z, i) => {
+    const pontas = i === 0 || i === 3;
+    const g = criarPainelShoji(matShoji, matMadeira);
+    g.rotation.y = Math.PI / 2; // papel virado para +X (para dentro)
+    g.position.set(x0 + (pontas ? -0.03 : 0.03), 0, z);
+    grupo.add(g);
+    // aberto: o painel do meio vai para trás do painel da ponta do seu lado
+    const zAberto = i === 1 ? zs[0] : i === 2 ? zs[3] : z;
+    return { grupo: g, zFechado: z, zAberto };
+  });
 
-  // treliça: ripas finas que CASTAM sombra (a assinatura).
-  const espVert = PROFUND / 6;
-  const espHoriz = ALTURA / 4;
-  const ripa = 0.03;
-  for (let i = 1; i < 6; i++) {
-    const v = new THREE.Mesh(new THREE.BoxGeometry(ripa, ALTURA, ripa), matMadeira);
-    v.position.set(-PROFUND / 2 + i * espVert, ALTURA / 2, 0.02);
+  // kamoi (a viga de cima dos trilhos) e shikii (o trilho do chão)
+  const kamoi = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, PROFUND), matMadeira);
+  kamoi.position.set(x0, ALTURA_PORTA + 0.045, 0);
+  kamoi.castShadow = true;
+  grupo.add(kamoi);
+  const shikii = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, PROFUND), matMadeira);
+  shikii.position.set(x0, 0.01, 0);
+  grupo.add(shikii);
+
+  // faixa fixa de papel acima da porta, com a sua treliça
+  const hFaixa = ALTURA - ALTURA_PORTA - 0.09;
+  const faixa = new THREE.Mesh(new THREE.PlaneGeometry(PROFUND, hFaixa), matShoji);
+  faixa.rotation.y = Math.PI / 2;
+  faixa.position.set(x0, ALTURA_PORTA + 0.09 + hFaixa / 2, 0);
+  grupo.add(faixa);
+  for (let i = 1; i < 8; i++) {
+    const v = new THREE.Mesh(new THREE.BoxGeometry(0.025, hFaixa, 0.025), matMadeira);
+    v.position.set(x0 + 0.02, ALTURA_PORTA + 0.09 + hFaixa / 2, -PROFUND / 2 + (i * PROFUND) / 8);
     v.castShadow = true;
     grupo.add(v);
   }
-  for (let j = 1; j < 4; j++) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(PROFUND, ripa, ripa), matMadeira);
-    h.position.set(0, j * espHoriz, 0.02);
-    h.castShadow = true;
-    grupo.add(h);
-  }
-  // moldura da parede shoji
-  const molduraGeo = new THREE.BoxGeometry(PROFUND, 0.08, 0.08);
-  const topo = new THREE.Mesh(molduraGeo, matMadeira);
-  topo.position.set(0, ALTURA - 0.04, 0.02);
+  const topo = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, PROFUND), matMadeira);
+  topo.position.set(x0 + 0.02, ALTURA - 0.04, 0);
   topo.castShadow = true;
   grupo.add(topo);
-  return grupo;
+
+  return { grupo, paineis };
 }
 
 /** Vigas de madeira no encontro parede/teto (nageshi) — dão linha e escala. */
@@ -815,7 +881,7 @@ export function criarGaleria(canvas) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
 
-  const { cena, matShoji, matMadeira, matMadeiraEsc, andonLuz, andonMat } = criarCena(renderer);
+  const { cena, matShoji, matMadeira, matMadeiraEsc, andonLuz, andonMat, paineis, jardim } = criarCena(renderer);
   const luz = criarLuz(cena);
 
   // Grupo das obras penduradas (limpo e remontado a cada abertura).
@@ -936,6 +1002,7 @@ export function criarGaleria(canvas) {
     atual.andonE = lerp(atual.andonE, 0.2 + (1 - dia) * 0.75);
     andonLuz.intensity = atual.andonI;
     andonMat.emissiveIntensity = atual.andonE;
+    jardim.matLuz.emissiveIntensity = atual.andonE * 1.2; // as lanternas do jardim também
 
     // Recalcula a sombra ~4×/s (o sol mudou um tiquinho): imperceptível, mas
     // poupa o segundo render na maioria dos quadros.
@@ -985,6 +1052,30 @@ export function criarGaleria(canvas) {
     renderer.dispose();
   }
 
+  // --- a PORTA DO JARDIM ------------------------------------------------------
+  // 0 = fechada, 1 = aberta. Os painéis do meio correm suavemente (~0,8 s).
+  let portaAlvo = 0;
+  let portaAtual = 0;
+  const suave = (t) => t * t * (3 - 2 * t);
+
+  function alternarPorta() {
+    portaAlvo = portaAlvo ? 0 : 1;
+  }
+
+  /** Anima a porta e decide se o jardim existe para a GPU: com a porta
+   *  fechada e a câmera dentro, ele é invisível (o papel não deixa ver) e
+   *  não custa nada. Chamado a cada quadro pela navegação. */
+  function animar(dt, reduz) {
+    if (portaAtual !== portaAlvo) {
+      const passo = reduz ? 1 : dt * 1.25;
+      portaAtual = portaAlvo > portaAtual ? Math.min(portaAlvo, portaAtual + passo) : Math.max(portaAlvo, portaAtual - passo);
+      const e = suave(portaAtual);
+      for (const p of paineis) p.grupo.position.z = p.zFechado + (p.zAberto - p.zFechado) * e;
+      renderer.shadowMap.needsUpdate = true; // a sombra do kumiko acompanha
+    }
+    jardim.grupo.visible = portaAtual > 0 || camera.position.x < X_SHOJI;
+  }
+
   redimensionar();
   return {
     render,
@@ -998,6 +1089,14 @@ export function criarGaleria(canvas) {
     pendurarObras,
     obraEmFoco,
     definirQualidade,
+    // jardim
+    animar,
+    alternarPorta,
+    portaAberta: () => portaAtual > 0.98,
+    portaFechando: () => portaAlvo === 0,
+    jardim,
+    superficies: jardim.superficies,
+    aoAlterarSuperficie: null, // (id) => …  — o main salva a areia/o papel
   };
 }
 
@@ -1044,10 +1143,22 @@ const amort = (k, dt) => 1 - Math.exp(-k * dt);
 
 /**
  * Instala a navegação num canvas sobre uma galeria. Retorna
- * { atualizar(dt), focoAtual(), sairFoco() } — atualizar() roda uma vez por
- * quadro antes de render; focoAtual() devolve os dados da obra focada (ou
- * null) p/ a camada 2D montar o poema; sairFoco() desfaz o foco.
+ * { atualizar(dt), focoAtual(), sairFoco(), atividadeAtual(), sairAtividade() }
+ * — atualizar() roda uma vez por quadro antes de render; focoAtual() devolve a
+ * obra focada (ou null) p/ a camada 2D montar o poema; atividadeAtual() devolve
+ * o id da superfície em que se está pintando (karesansui/enso) ou null.
+ *
+ * Três modos:
+ *   LIVRE     — arrastar olha; tocar caminha / foca obra / abre a porta /
+ *               entra numa atividade do jardim.
+ *   FOCO      — de frente para uma obra, com zoom (roda/pinça).
+ *   ATIVIDADE — a câmera desce sobre a areia ou o papel e o gesto PINTA nele.
  */
+const VEL_MAX = 2.6; // m/s: teto da caminhada (no jardim as distâncias são longas)
+const VEL_PORTA = 2.2; // m/s nos trechos intermediários da rota (sem frear)
+const DUR_ATIVIDADE = 1.1; // s: descida da câmera até a superfície (e volta)
+const ATIVIDADE_FILL = 0.84; // fração da tela que a superfície ocupa
+
 export function instalarNavegacao(canvas, galeria, reduzMovimento) {
   const { camera } = galeria;
 
@@ -1059,10 +1170,17 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
   let yawAlvo = 0;
   let pitchAlvo = -0.04;
   const pos = new THREE.Vector3(camera.position.x, ALTURA_OLHO, camera.position.z);
-  const alvo = pos.clone(); // destino da caminhada
+  // A caminhada segue uma ROTA (lista de pontos): para sair ou entrar na casa
+  // ela passa pela porta, em vez de atravessar a parede.
+  let rota = [];
   const raycaster = new THREE.Raycaster();
   const dir = new THREE.Vector3();
   const _v = new THREE.Vector3();
+  const _m = new THREE.Matrix4();
+  const CIMA = new THREE.Vector3(0, 1, 0);
+
+  /** Altura do chão onde se está: tatami (0) dentro; varanda/jardim fora. */
+  const alturaChao = (x, z) => (x > X_SHOJI ? 0 : galeria.jardim.alturaDoChao(x, z));
 
   // --- estado de FOCO ------------------------------------------------------
   let focado = false;
@@ -1071,6 +1189,12 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
   const focoNormal = new THREE.Vector3();
   let focoH = 0.5; // altura da obra (m)
   let distFoco = 0.9; // distância câmera→obra em foco (zoom)
+
+  // --- estado de ATIVIDADE (pintar na areia / no papel do jardim) ----------
+  // { sup, fase: 'entrando'|'ativa'|'saindo', t, de:{p,q}, para:{p,q},
+  //   salvo: { p, yaw, pitch } } — salvo = onde se estava em pé, para voltar.
+  let atividade = null;
+  let pintando = false;
 
   // --- ponteiros (1 = arrastar/tocar; 2 = pinça p/ zoom em foco) -----------
   const ponteiros = new Map(); // id → {x, y}
@@ -1087,6 +1211,23 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y);
   }
 
+  function raioDaTela(e) {
+    const r = canvas.getBoundingClientRect();
+    raycaster.setFromCamera(
+      new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1),
+      camera
+    );
+  }
+
+  /** Ponto do gesto na superfície da atividade → pixel do canvas dela. */
+  function pixelNaSuperficie(e) {
+    raioDaTela(e);
+    const h = raycaster.intersectObject(atividade.sup.mesh, false)[0];
+    if (!h || !h.uv) return null;
+    const c = atividade.sup.motor.canvas;
+    return { x: h.uv.x * c.width, y: (1 - h.uv.y) * c.height };
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
     ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
@@ -1097,6 +1238,15 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
       andouX = andouY = 0;
     }
     if (ponteiros.size === 2) distPinca = distanciaPonteiros();
+    // ATIVIDADE: o toque começa um traço na areia / no papel
+    if (atividade && atividade.fase === 'ativa' && e.pointerId === idArraste) {
+      const px = pixelNaSuperficie(e);
+      if (px) {
+        pintando = true;
+        atividade.sup.motor.comecar(px.x, px.y);
+        atividade.sup.textura.needsUpdate = true;
+      }
+    }
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -1104,6 +1254,15 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     if (!p) return;
     p.x = e.clientX;
     p.y = e.clientY;
+
+    if (pintando && e.pointerId === idArraste) {
+      const px = pixelNaSuperficie(e);
+      if (px) {
+        atividade.sup.motor.mover(px.x, px.y);
+        atividade.sup.textura.needsUpdate = true;
+      }
+      return;
+    }
 
     // Dois dedos: em foco, vira ZOOM (pinça). Fora de foco, ignora.
     if (ponteiros.size >= 2) {
@@ -1122,7 +1281,7 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     ultimoY = e.clientY;
     andouX += Math.abs(dx);
     andouY += Math.abs(dy);
-    if (focado) return; // em foco a vista trava de frente para a obra
+    if (focado || atividade) return; // em foco/atividade a vista fica travada
     // Arrastar move o ALVO do olhar (a vista persegue com amortecimento).
     yawAlvo -= dx * SENS_OLHAR;
     pitchAlvo = trava(pitchAlvo + dy * SENS_OLHAR, -PITCH_LIMITE, PITCH_LIMITE);
@@ -1135,11 +1294,14 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     if (e.pointerId !== idArraste) return;
     idArraste = null;
 
-    // Foi um TOQUE (quase sem mover) e sem outro dedo na tela.
-    if (andouX + andouY < LIMIAR_ARRASTE && ponteiros.size === 0 && !focado) {
-      const grupo = obraNoPonto(e);
-      if (grupo) focar(grupo);
-      else caminharPara(e);
+    if (pintando) {
+      pintando = false;
+      atividade.sup.motor.terminar();
+      atividade.sup.textura.needsUpdate = true;
+      if (galeria.aoAlterarSuperficie) galeria.aoAlterarSuperficie(atividade.sup.id);
+    } else if (andouX + andouY < LIMIAR_ARRASTE && ponteiros.size === 0 && !focado && !atividade) {
+      // Foi um TOQUE: o que há sob o dedo decide o que acontece.
+      tocar(e);
     }
     // Se ainda há um dedo (fim de pinça), ele reassume o arraste.
     if (ponteiros.size >= 1) {
@@ -1164,29 +1326,38 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     { passive: false }
   );
 
-  /** Sobe a árvore do mesh atingido até achar o kakemono (userData.obra). */
-  function obraNoPonto(e) {
-    const r = canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((e.clientX - r.left) / r.width) * 2 - 1,
-      -((e.clientY - r.top) / r.height) * 2 + 1
-    );
-    raycaster.setFromCamera(ndc, camera);
-    const hits = raycaster.intersectObjects(galeria.cena.children, true);
-    for (const h of hits) {
-      let o = h.object;
-      while (o) {
-        if (o.userData && o.userData.obra) return o;
-        o = o.parent;
-      }
-    }
+  /** O objeto está visível (ele e todos os pais)? O jardim fica invisível com
+   *  a porta fechada — e o raycaster, sozinho, não sabe disso. */
+  function visivel(o) {
+    for (; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  }
+
+  /** Sobe a árvore do mesh atingido procurando um "papel" (userData). */
+  function marcado(o, chave) {
+    for (; o; o = o.parent) if (o.userData && o.userData[chave] !== undefined) return o;
     return null;
+  }
+
+  /** Um TOQUE: obra → foco; areia/papel → atividade; shoji → porta; o resto
+   *  → caminhar até ali. */
+  function tocar(e) {
+    raioDaTela(e);
+    const hit = raycaster.intersectObjects(galeria.cena.children, true).find((h) => visivel(h.object));
+    if (!hit) return;
+    const obra = marcado(hit.object, 'obra');
+    if (obra) return focar(obra);
+    const sup = marcado(hit.object, 'superficie');
+    if (sup) return entrarAtividade(galeria.superficies[sup.userData.superficie]);
+    if (marcado(hit.object, 'porta')) return galeria.alternarPorta();
+    caminharPara(hit);
   }
 
   /** Entra em FOCO numa obra: trava de frente para ela e calcula a distância
    *  que a enquadra ocupando ~FOCO_FILL da altura da tela. */
   function focar(grupo) {
     focado = true;
+    rota = [];
     focoObra = grupo.userData.obra;
     focoCentro.copy(grupo.userData.centro);
     focoNormal.copy(grupo.userData.normal);
@@ -1201,39 +1372,163 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     if (!focado) return;
     focado = false;
     focoObra = null;
-    pos.set(camera.position.x, ALTURA_OLHO, camera.position.z);
-    alvo.copy(pos);
+    pos.set(camera.position.x, camera.position.y, camera.position.z);
+    rota = [];
     camera.getWorldDirection(dir);
     yaw = yawAlvo = Math.atan2(dir.x, -dir.z);
     pitch = pitchAlvo = trava(Math.asin(trava(dir.y, -1, 1)), -PITCH_LIMITE, PITCH_LIMITE);
   }
 
-  /** Raycast do ponto clicado para a cena; define o destino da caminhada. */
-  function caminharPara(e) {
-    const r = canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((e.clientX - r.left) / r.width) * 2 - 1,
-      -((e.clientY - r.top) / r.height) * 2 + 1
-    );
-    raycaster.setFromCamera(ndc, camera);
-    const hits = raycaster.intersectObjects(galeria.cena.children, true);
-    if (!hits.length) return;
-    const p = hits[0].point;
+  /** Orientação (quaternion) de uma câmera em `olho` olhando para `alvo`. */
+  function orientacao(olho, alvo, cima) {
+    _m.lookAt(olho, alvo, cima);
+    return new THREE.Quaternion().setFromRotationMatrix(_m);
+  }
 
-    // Direção horizontal câmera→ponto; paramos DIST_PARADA antes do alvo
-    // (assim clicar numa parede aproxima sem atravessar).
-    const d = new THREE.Vector3(p.x - pos.x, 0, p.z - pos.z);
-    const dist = d.length();
-    if (dist > 0.001) d.divideScalar(dist);
-    const avanco = Math.max(0, dist - DIST_PARADA);
-    const destino = new THREE.Vector3(pos.x + d.x * avanco, ALTURA_OLHO, pos.z + d.z * avanco);
-    // Mantém dentro da sala.
-    destino.x = Math.max(-LARGURA / 2 + MARGEM_PAREDE, Math.min(LARGURA / 2 - MARGEM_PAREDE, destino.x));
-    destino.z = Math.max(-PROFUND / 2 + MARGEM_PAREDE, Math.min(PROFUND / 2 - MARGEM_PAREDE, destino.z));
-    alvo.copy(destino);
+  /** ATIVIDADE: a câmera desce sobre a superfície (vista de cima, o −Z para o
+   *  alto da tela) enquadrando-a inteira; o gesto passa a pintar nela. */
+  function entrarAtividade(sup) {
+    if (!sup) return;
+    rota = [];
+    const vf = (camera.fov * Math.PI) / 180;
+    const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+    const dist =
+      Math.max(sup.profundidade / 2 / Math.tan(vf / 2), sup.largura / 2 / Math.tan(hf / 2)) / ATIVIDADE_FILL;
+    const olho = sup.centro.clone();
+    olho.y += dist;
+    atividade = {
+      sup,
+      fase: 'entrando',
+      t: 0,
+      de: { p: camera.position.clone(), q: camera.quaternion.clone() },
+      para: { p: olho, q: orientacao(olho, sup.centro, new THREE.Vector3(0, 0, -1)) },
+      salvo: { p: pos.clone(), yaw, pitch },
+    };
+  }
+
+  /** Volta de onde se estava em pé (a câmera sobe e se endireita). */
+  function sairAtividade() {
+    if (!atividade || atividade.fase === 'saindo') return;
+    if (pintando) {
+      pintando = false;
+      atividade.sup.motor.terminar();
+    }
+    const s = atividade.salvo;
+    const olhar = new THREE.Vector3(
+      Math.sin(s.yaw) * Math.cos(s.pitch),
+      Math.sin(s.pitch),
+      -Math.cos(s.yaw) * Math.cos(s.pitch)
+    ).add(s.p);
+    atividade.fase = 'saindo';
+    atividade.t = 0;
+    atividade.de = { p: camera.position.clone(), q: camera.quaternion.clone() };
+    atividade.para = { p: s.p.clone(), q: orientacao(s.p, olhar, CIMA) };
+  }
+
+  /** Leva o destino para onde dá para estar. Com a porta fechada, fica-se do
+   *  mesmo lado do shoji em que se está (anda-se até a porta, não através). */
+  function restringirDestino(x, z) {
+    const dentroAgora = pos.x > X_SHOJI;
+    let dentro = x > X_SHOJI;
+    if (dentro !== dentroAgora && !galeria.portaAberta()) dentro = dentroAgora;
+    if (dentro) {
+      return {
+        x: trava(x, X_SHOJI + 0.5, LARGURA / 2 - MARGEM_PAREDE),
+        z: trava(z, -PROFUND / 2 + MARGEM_PAREDE, PROFUND / 2 - MARGEM_PAREDE),
+      };
+    }
+    return galeria.jardim.restringir(Math.min(x, X_SHOJI - 0.31), z);
+  }
+
+  /** Define a rota até o ponto tocado. No chão (tatami, varanda, grama,
+   *  ponte) vai-se até o ponto; numa parede/objeto, para-se antes dele. */
+  function caminharPara(hit) {
+    const p = hit.point;
+    let x = p.x;
+    let z = p.z;
+    if (!marcado(hit.object, 'chao')) {
+      const dx = p.x - pos.x;
+      const dz = p.z - pos.z;
+      const dist = Math.hypot(dx, dz);
+      const avanco = Math.max(0, dist - DIST_PARADA);
+      x = pos.x + (dist > 0.001 ? (dx / dist) * avanco : 0);
+      z = pos.z + (dist > 0.001 ? (dz / dist) * avanco : 0);
+    }
+    const d = restringirDestino(x, z);
+    const destino = new THREE.Vector3(d.x, 0, d.z);
+    const dentroAgora = pos.x > X_SHOJI;
+    const dentroDepois = destino.x > X_SHOJI;
+    rota = [];
+    if (dentroAgora !== dentroDepois) {
+      // atravessa PELA PORTA: um ponto de cada lado do vão
+      const zp = trava((pos.z + destino.z) / 2, -0.85, 0.85);
+      const dentroPorta = new THREE.Vector3(X_SHOJI + 0.5, 0, zp);
+      const foraPorta = new THREE.Vector3(X_SHOJI - 0.45, 0, zp);
+      rota.push(...(dentroAgora ? [dentroPorta, foraPorta] : [foraPorta, dentroPorta]));
+    }
+    rota.push(destino);
+  }
+
+  /** Anda pela rota: velocidade com teto; só o último trecho desacelera. */
+  function caminhar(dt) {
+    if (reduzMovimento && rota.length) {
+      const fim = rota[rota.length - 1];
+      pos.x = fim.x;
+      pos.z = fim.z;
+      rota = [];
+    }
+    while (rota.length) {
+      const alvo = rota[0];
+      const dx = alvo.x - pos.x;
+      const dz = alvo.z - pos.z;
+      const d = Math.hypot(dx, dz);
+      const ultimo = rota.length === 1;
+      if (d < (ultimo ? 0.005 : 0.06)) {
+        if (ultimo) {
+          pos.x = alvo.x;
+          pos.z = alvo.z;
+        }
+        rota.shift();
+        continue;
+      }
+      let passo = ultimo ? d * amort(VEL_CAMINHAR, dt) : VEL_PORTA * dt;
+      passo = Math.min(passo, VEL_MAX * dt, d);
+      pos.x += (dx / d) * passo;
+      pos.z += (dz / d) * passo;
+      break;
+    }
+    // os olhos acompanham o chão (degrau da varanda, arco da ponte...)
+    const olhoAlvo = alturaChao(pos.x, pos.z) + ALTURA_OLHO;
+    pos.y += (olhoAlvo - pos.y) * (reduzMovimento ? 1 : amort(7, dt));
   }
 
   function atualizar(dt) {
+    galeria.animar(dt, reduzMovimento);
+
+    if (atividade) {
+      const a = atividade;
+      if (a.fase !== 'ativa') {
+        a.t = reduzMovimento ? 1 : Math.min(1, a.t + dt / DUR_ATIVIDADE);
+        const e = suave3(a.t);
+        camera.position.lerpVectors(a.de.p, a.para.p, e);
+        camera.quaternion.slerpQuaternions(a.de.q, a.para.q, e);
+        if (a.t >= 1) {
+          if (a.fase === 'entrando') a.fase = 'ativa';
+          else {
+            // de volta em pé, exatamente onde se estava
+            pos.copy(a.salvo.p);
+            yaw = yawAlvo = a.salvo.yaw;
+            pitch = pitchAlvo = a.salvo.pitch;
+            atividade = null;
+          }
+        }
+      } else {
+        camera.position.copy(a.para.p);
+        camera.quaternion.copy(a.para.q);
+      }
+      return;
+    }
+
     if (focado) {
       // Câmera de frente para a obra, à distância do zoom, levemente
       // ABAIXADA (FOCO_BOOM) para a obra subir na tela e sobrar espaço
@@ -1250,9 +1545,7 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     const kOlhar = reduzMovimento ? 1 : amort(VEL_OLHAR, dt);
     yaw += (yawAlvo - yaw) * kOlhar;
     pitch += (pitchAlvo - pitch) * kOlhar;
-    // Caminhada suave (ou imediata sob prefers-reduced-motion).
-    const k = reduzMovimento ? 1 : amort(VEL_CAMINHAR, dt);
-    pos.lerp(alvo, k);
+    caminhar(dt);
     camera.position.copy(pos);
     // Aplica yaw/pitch (sem roll).
     dir.set(
@@ -1263,5 +1556,11 @@ export function instalarNavegacao(canvas, galeria, reduzMovimento) {
     camera.lookAt(pos.x + dir.x, pos.y + dir.y, pos.z + dir.z);
   }
 
-  return { atualizar, focoAtual: () => focoObra, sairFoco };
+  return {
+    atualizar,
+    focoAtual: () => focoObra,
+    sairFoco,
+    atividadeAtual: () => (atividade ? atividade.sup.id : null),
+    sairAtividade,
+  };
 }

@@ -64,6 +64,7 @@ tom educacional. UI mínima e em português.
 | 19 | `4acfe78`+ | **Haiku que lê a obra** | Coleção curada de haikus clássicos (verificada) + seleção que cruza o retrato da obra com as etiquetas; o haiku é revelado ao aproximar da obra no templo (japonês em 3 colunas + tradução + autor). _O traçado manual chegou a existir e foi removido (`f4ec254`) — não ficou funcional._ |
 | 20 | (ukiyo-e) | **Modo ukiyo-e** | Novo motor de pintura de LINHA (Canvas 2D), o oposto do fluido: contorno sumi modulado, preenchimento chapado, padrões (espuma/chuva), papel washi, camadas + desfazer. Integrado como modo irmão da água (alternador água ↔ ukiyo-e; cosmos arquivado). |
 | 21 | (v1 demo) | **A v1 enxuta (IDEIA v2)** | Congelador (`MODOS_ATIVOS = ['agua']`: ukiyo-e e cosmos no código, fora do alternador); dica única "toque a água."; **pergaminho** exportável (PNG para postar); **semente de replay** (gestos gravados → link que repinta a obra, com remix); contagem anônima da demo, desligada por padrão. |
+| 22 | (jardim) | **O Jardim** | O shoji vira PORTA (4 painéis em trilhos; os do meio deslizam). Lá fora: varanda (engawa), lago com ponte arqueada, caminho de pedras, bambuzal, lanternas que acendem à noite, árvores — e VAGAS para as próximas técnicas. Duas técnicas vivas: **karesansui** (rastelar a areia) e **ensō** (um traço de pincel). A areia e o papel ficam salvos. |
 
 ---
 
@@ -267,6 +268,44 @@ em 3 colunas (5-7-5) + a tradução PT + o autor.
 > fantasma + pincel sumi, dentro do ritual de guardar) chegou a existir
 > (`caligrafia.js`), mas não ficou funcional e foi removido — ficou só a
 > seleção + a exibição do haiku.
+
+---
+
+## O Jardim — o mundo fora do shoji
+
+O ateliê continua sendo a casa (o templo). O **shoji agora é a porta**: tocar
+num painel faz os dois do meio deslizarem por trás dos das pontas (como numa
+casa de verdade), abrindo uma passagem de 2,5 m para a varanda (*engawa*) e o
+jardim. O jardim é **fixo e "moldado"** (`jardim.js`): já tem o lugar das
+coisas, para ir sendo preenchido.
+
+- [x] **A porta** (`galeria.js`): 4 painéis em dois trilhos, viga *kamoi* na
+      altura de porta e faixa fixa de papel acima. A sombra do kumiko
+      acompanha os painéis. Com a porta fechada o jardim fica invisível
+      (custo zero para a GPU).
+- [x] **O jardim**: lago com margem de pedras e ponte arqueada de madeira
+      (natural — o vermelho segue exclusivo do hanko), caminho de *tobi-ishi*,
+      bambuzal, pinheiros e bordos (instanciados), lanternas *tōrō* que
+      acendem à noite junto com o andon, e a casa vista de fora (telhado de
+      quatro águas, varanda, degrau de pedra).
+- [x] **Caminhada no jardim**: rota que passa PELA porta (não atravessa
+      paredes), velocidade com teto (o jardim é grande), olhos que acompanham
+      o chão (degrau da varanda, arco da ponte, piso do pavilhão), e limites
+      (não se anda no lago — só na ponte — nem na areia).
+- [x] **Karesansui** (`karesansui.js`): o canteiro de areia É um canvas (textura
+      + relevo). Tocar na areia desce a câmera sobre ela; arrastar é o rastelo
+      de 5 dentes, que alisa o que havia e deixa sulcos novos. Padrão inicial
+      clássico (linhas retas + anéis em volta das pedras); "alisar" volta a ele.
+- [x] **Ensō** (`enso.js`): no pavilhão do bambuzal, o papel sobre a mesa. UM
+      traço por folha; o pincel é feito de cerdas que secam em momentos
+      diferentes — o fim do círculo se abre em fios (o *kasure*). "nova folha"
+      recomeça.
+- [x] A areia e o papel ficam **salvos** (IndexedDB, `jardim:<id>`).
+- [x] **Vagas** (`VAGAS` em `jardim.js`): plataformas de pedra com lanterna,
+      reservadas para as próximas técnicas — pavilhão de gravura (ukiyo-e),
+      casa de chá (kintsugi), bonsai e ikebana.
+- [ ] Preencher as vagas; estações do ano no jardim; (ideia) desenvolver o
+      jardim através de uma pintura.
 
 ---
 

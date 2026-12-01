@@ -217,6 +217,21 @@ curada de clássicos de domínio público (Bashō, Buson, Issa, Chiyo-ni, Shiki)
 o site cruza o "retrato" da obra (cor, energia do gesto, estação) com as
 etiquetas de cada poema e escolhe o de melhor clima — determinístico pela obra.
 
+## O Jardim
+
+O **shoji é a porta do jardim**: tocar num painel faz os do meio deslizarem e
+abre a passagem para a varanda e, dela, para um jardim japonês — lago com
+ponte arqueada, caminho de pedras, bambuzal, lanternas de pedra que acendem à
+noite. Cada lugar do jardim é uma **técnica de arte**, com o seu próprio gesto:
+
+- **karesansui** (枯山水, o jardim seco) — tocar na areia desce a vista sobre o
+  canteiro; arrastar é o rastelo, que deixa sulcos novos em volta das pedras.
+- **ensō** (円相, o círculo zen) — no pavilhão, um único traço de pincel por
+  folha; a tinta acaba no caminho e o fim do círculo se abre em fios.
+
+A areia e o papel ficam salvos. As outras plataformas de pedra do jardim são
+**vagas** reservadas para as próximas técnicas.
+
 ## Estrutura
 
 ```
@@ -234,7 +249,10 @@ js/
   semente.js   # semente de replay: grava gestos → link que repinta a obra
   pergaminho.js# a imagem do pergaminho para postar (obra + haiku + hanko)
   metricas.js  # contagem anônima da demo (desligada por padrão)
-  galeria.js   # O TEMPLO: cena 3D (Three.js vendorado) — luz por hora, foco
+  galeria.js   # O TEMPLO: cena 3D (Three.js vendorado) — luz por hora, foco, porta
+  jardim.js    # O JARDIM: lago, ponte, caminho, bambuzal, lanternas, vagas
+  karesansui.js# rastelar a areia (o canteiro é um canvas: textura + relevo)
+  enso.js      # o círculo de um traço (pincel de cerdas, kasure)
   main.js      # orquestração, estados, guardar, estante, templo, loop
   vendor/three.module.js  # Three.js r160 vendorado (única dep; offline)
 ```

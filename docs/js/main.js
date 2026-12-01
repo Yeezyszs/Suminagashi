@@ -1215,6 +1215,66 @@ const focoObraEl = document.getElementById('foco-obra');
 const focoPoemaJa = document.getElementById('foco-poema-ja');
 const focoPoemaPt = document.getElementById('foco-poema-pt');
 const focoAutor = document.getElementById('foco-autor');
+
+// --- O jardim: as atividades (karesansui, ensō) -----------------------------
+// A areia rastelada e o papel do ensō ficam salvos (IndexedDB, chave
+// "jardim:<id>"): voltar ao jardim é reencontrar o que você deixou.
+const atividadeUI = document.getElementById('atividade-ui');
+const atividadeKanji = document.getElementById('atividade-kanji');
+const atividadeNome = document.getElementById('atividade-nome');
+const atividadeDica = document.getElementById('atividade-dica');
+const botaoRefazerAtividade = document.getElementById('atividade-refazer');
+let atividadeMostrada = null;
+const salvarSuperficieTimers = {};
+
+/** Restaura o que estava salvo no jardim e passa a salvar a cada traço. */
+function prepararJardim() {
+  for (const sup of Object.values(galeria.superficies)) {
+    idbLer('jardim:' + sup.id)
+      .then((dataUrl) => dataUrl && sup.motor.carregar(dataUrl))
+      .then((ok) => ok && (sup.textura.needsUpdate = true))
+      .catch(() => {});
+  }
+  galeria.aoAlterarSuperficie = salvarSuperficie;
+}
+
+/** Salva uma superfície (com um respiro: vários traços seguidos = 1 escrita). */
+function salvarSuperficie(id) {
+  clearTimeout(salvarSuperficieTimers[id]);
+  salvarSuperficieTimers[id] = setTimeout(() => {
+    const sup = galeria.superficies[id];
+    idbGravar('jardim:' + id, sup.motor.exportar()).catch(() => {});
+  }, 400);
+}
+
+botaoRefazerAtividade.addEventListener('click', () => {
+  const id = navGaleria && navGaleria.atividadeAtual();
+  if (!id) return;
+  const sup = galeria.superficies[id];
+  sup.motor.refazer(); // alisar a areia / uma folha nova
+  sup.textura.needsUpdate = true;
+  salvarSuperficie(id);
+});
+document.getElementById('atividade-sair').addEventListener('click', () => {
+  if (navGaleria) navGaleria.sairAtividade();
+});
+
+/** Mostra/esconde a camada da atividade conforme a navegação. */
+function atualizarAtividadeUI() {
+  const id = navGaleria.atividadeAtual();
+  if (id === atividadeMostrada) return;
+  atividadeMostrada = id;
+  if (!id) {
+    atividadeUI.hidden = true;
+    return;
+  }
+  const sup = galeria.superficies[id];
+  atividadeKanji.textContent = sup.titulo;
+  atividadeNome.textContent = sup.nome;
+  atividadeDica.textContent = sup.dica;
+  botaoRefazerAtividade.textContent = sup.rotuloRefazer;
+  atividadeUI.hidden = false;
+}
 const focoAcoes = document.getElementById('foco-acoes');
 const botaoBaixarFoco = document.getElementById('foco-baixar');
 const botaoApagarFoco = document.getElementById('foco-apagar');
@@ -1265,6 +1325,7 @@ async function abrirGaleria() {
   if (!galeria) {
     galeria = mod.criarGaleria(canvasGaleria);
     navGaleria = mod.instalarNavegacao(canvasGaleria, galeria, reduzMovimento.matches);
+    prepararJardim();
   }
 
   await repovoarTemplo();
@@ -1310,7 +1371,12 @@ function fecharGaleria() {
   galeriaAberta = false;
   estanteAberta = false;
   if (loopGaleria) cancelAnimationFrame(loopGaleria);
-  if (navGaleria) navGaleria.sairFoco();
+  if (navGaleria) {
+    navGaleria.sairFoco();
+    navGaleria.sairAtividade();
+  }
+  atividadeUI.hidden = true;
+  atividadeMostrada = null;
   focoIdAtual = null;
   focoObraEl.classList.remove('visivel');
   focoObraEl.hidden = true;
@@ -1339,6 +1405,7 @@ function quadroGaleria(t) {
   navGaleria.atualizar(dt);
   galeria.atualizarLuz(agoraParaLuz(), dt); // mesma hora do ateliê (?hora)
   galeria.render();
+  atualizarAtividadeUI(); // pintando no jardim? (karesansui / ensō)
 
   // Em FOCO (obra clicada): mostra o poema japonês + a janelinha de tradução
   // logo abaixo do quadro; esconde o rótulo flutuante.
@@ -1379,7 +1446,7 @@ function quadroGaleria(t) {
       focoObraEl.hidden = true;
     }
     // Rótulo: nome + haiku da obra em foco de proximidade (perto + olhando).
-    const foco = galeria.obraEmFoco();
+    const foco = !navGaleria.atividadeAtual() && galeria.obraEmFoco();
     if (foco) {
       rotuloNome.textContent = (foco.ehFundacao ? '元 ' : '') + foco.nome;
       rotuloHaiku.innerHTML = foco.haiku ? foco.haiku.join('<br>') : '';
@@ -1505,7 +1572,8 @@ window.addEventListener('keydown', (e) => {
   // No templo (3D): Esc primeiro sai do foco; sem foco, volta ao ateliê.
   if (galeriaAberta) {
     if (e.key === 'Escape') {
-      if (navGaleria && navGaleria.focoAtual()) navGaleria.sairFoco();
+      if (navGaleria && navGaleria.atividadeAtual()) navGaleria.sairAtividade();
+      else if (navGaleria && navGaleria.focoAtual()) navGaleria.sairFoco();
       else fecharGaleria();
     }
     return;
